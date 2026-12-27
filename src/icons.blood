@@ -32,11 +32,10 @@ priv fn alerts_icon(show: bool, data: DesktopStatus) -> Indicator {
 priv fn metric_icon(c: u64, center: i32, metric: Metric) needs { X } {
     let x = center.to_f64()
     let y = (BAR_HEIGHT/2).to_f64()
-    ink(c,0xe1e1e1)
     X.thickness(c,1.5)
     match metric {
         .Cpu => {
-            X.rect(c,x-5.0,y-5.0,10.0,10.0)
+            ink(c,0xffaa82)
             for pin in [-3.0f64,0.0,3.0] {
                 X.point(c,x+pin,y-7.5)
                 X.line(c,x+pin,y-5.0)
@@ -48,24 +47,30 @@ priv fn metric_icon(c: u64, center: i32, metric: Metric) needs { X } {
                 X.line(c,x+7.5,y+pin)
             }
             X.stroke(c)
-            X.rect(c,x-2.0,y-2.0,4.0,4.0)
-            X.fill(c)
+            block(c,center-6,BAR_HEIGHT/2-6,12,12,0xff916d)
+            block(c,center-4,BAR_HEIGHT/2-4,8,8,0x431c20)
+            block(c,center-2,BAR_HEIGHT/2-2,4,4,0xffc199)
         },
         .Memory => {
-            X.rect(c,x-7.0,y-5.0,14.0,8.0)
-            X.stroke(c)
-            for chip in [-4.0f64,0.0,4.0] { X.rect(c,x+chip-1.0,y-3.0,2.0,4.0) }
-            for pin in [-5.0f64,-2.0,2.0,5.0] { X.rect(c,x+pin-1.0,y+3.0,2.0,3.0) }
-            X.fill(c)
+            block(c,center-8,BAR_HEIGHT/2-5,16,9,0x78dbbe)
+            for chip in [-6i32,-2,2] {
+                block(c,center+chip,BAR_HEIGHT/2-3,3,5,0x113937)
+            }
+            for pin in [-6i32,-3,1,4] {
+                block(c,center+pin,BAR_HEIGHT/2+4,2,2,0xffda8b)
+            }
         },
         .Load => {
+            ink(c,0xff566d)
+            X.thickness(c,1.8)
             X.point(c,x-8.0,y)
             X.line(c,x-4.0,y)
-            X.line(c,x-2.0,y-6.0)
-            X.line(c,x+2.0,y+6.0)
+            X.line(c,x-1.5,y-5.5)
+            X.line(c,x+1.5,y+5.5)
             X.line(c,x+4.0,y)
-            X.line(c,x+8.0,y)
+            X.line(c,x+7.0,y)
             X.stroke(c)
+            block(c,center+6,BAR_HEIGHT/2-1,3,3,0xffb4bf)
         },
         .Text => {}
     }
@@ -85,6 +90,7 @@ priv fn speaker(c: u64, x: f64, y: f64, mode: Indicator) needs { X } {
         X.point(c,x+2.0,y+2.5)
         X.line(c,x+7.0,y-2.5)
     } else if mode == .Low || mode == .On {
+        ink(c,0x7acbff)
         X.point(c,x+1.5,y-3.0)
         X.curve(c,x+4.5,y-1.5,x+4.5,y+1.5,x+1.5,y+3.0)
         if mode == .On {
@@ -118,7 +124,7 @@ priv fn indicator(c: u64, mut b: Bar, right: i32, key: str, mode: Indicator) -> 
     if contains(t,b.pointer) { block(c,t.x,1,w,BAR_HEIGHT-1,0x292929) }
     let x = (right-w/2).to_f64()
     let y = (BAR_HEIGHT/2).to_f64()
-    ink(c,if mode == .Off { 0xff6577 } else if mode == .Unavailable { 0x919191 } else { 0xe1e1e1 })
+    ink(c,if mode == .Off { 0xff6577 } else if mode == .Unavailable { 0x919191 } else if key == "audio" { 0xd6edff } else { 0xffcf72 })
     X.thickness(c,1.6)
     if key == "audio" { speaker(c,x,y,mode) } else { bell(c,x,y,mode == .Off) }
     b.hits.push(move t)
