@@ -2,6 +2,10 @@
 
 Vein is the i3/X11 bar for the x-cast desktop. One process owns the 26 px bottom docks, samples system resources and handles StatusNotifier items. A second Blood program opens the control center on demand.
 
+![Vein with workspace 2 selected, CPU, memory and load averages, audio, notifications, clock, tray and power](docs/screenshots/bar.png)
+
+## Controls
+
 | Control | Action |
 | --- | --- |
 | VEIN | Click for x-cast. Right-click for the control center. |
@@ -13,9 +17,17 @@ Vein is the i3/X11 bar for the x-cast desktop. One process owns the 26 px bottom
 | Bell | Click to pause or resume. Right-click to recall the last notification. |
 | Power | Open the x-cast power menu. Super+Shift+Q also opens it. |
 
-The control center includes media playback, volume, notifications, network preferences, Wi-Fi selection, Codex and Claude limits, and a calendar. Scroll for more sections. Click × or toggle the panel again to close it.
-
 A red cross marks muted audio. A slashed red bell means notifications are paused. Dim icons indicate an unavailable service.
+
+## Control center
+
+Press **Super+B** or click **MENU** to open the panel. Scroll down for Codex and Claude usage limits and the calendar. Click **×** or toggle the panel again to close it.
+
+| Playback, audio and network | Usage limits and calendar |
+| --- | --- |
+| ![Playback buttons, volume slider, notification controls and network preferences](docs/screenshots/controls.png) | ![Codex and Claude usage bars, reset times and monthly calendar](docs/screenshots/usage.png) |
+
+The panel screenshots use sample media, network and usage data.
 
 ## Customize
 
