@@ -174,8 +174,10 @@ pub fn main() -> u8 {
         let w = std.num.clamp(number(rect, "width"), 256, 448) - 16
         let h = std.num.clamp(number(rect, "height"), 316, 936) - 96
         Gtk.size(window, w.to_i32(), h.to_i32())
-        Gtk.position(window, number(rect, "x").to_i32() + 8,
-            number(rect, "y").to_i32() + number(rect, "height").to_i32() - h.to_i32() - 44)
+        let dock_height = 26i32
+        let gap = 8i32
+        Gtk.position(window, number(rect, "x").to_i32() + gap,
+            number(rect, "y").to_i32() + number(rect, "height").to_i32() - h.to_i32() - dock_height - gap)
         let owner = acquire(window, text(target, "name")) ?? return 0
         let app = Panel { home, owner, controls: build(window) }
         Gtk.show(window)
