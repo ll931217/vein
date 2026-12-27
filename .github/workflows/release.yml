@@ -1,0 +1,68 @@
+name: Publish Linux release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: vein-linux-release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BLOOD_CPU: generic
+      ASSET: vein-linux-x86_64
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-19 libarchive-tools \
+            libgtk-3-dev libdbusmenu-gtk3-dev libpulse-dev libx11-dev pkg-config \
+            shellcheck xvfb xauth xdotool dbus-x11 i3-wm fonts-dejavu-core
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
+
+      - name: Install pinned Blood compiler
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.22/blood-0.0.22-linux-x86_64.tar.gz -o blood.tar.gz
+          echo "f2189452575967f00d754e8a9c67dc6a915f9d8e8110b65514dcf52547e20b7b  blood.tar.gz" | sha256sum -c -
+          mkdir toolchain
+          tar -xzf blood.tar.gz -C toolchain
+          echo "$PWD/toolchain" >> "$GITHUB_PATH"
+
+      - name: Test and build
+        run: |
+          shellcheck install.sh tests/*.sh
+          bash tests/install.sh
+          python3 -IB helpers/test_helpers.py
+          clang -Wall -Wextra -Werror -fsyntax-only $(pkg-config --cflags dbusmenu-gtk3-0.4 libpulse-mainloop-glib) tray.c status.c assets.c
+          blood test
+          blood check
+          blood lint
+          blood build vein.main -o "$ASSET"
+          version=$(sed -n 's/^    version: "\([^"]*\)"$/\1/p' package.blood)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ $(./"$ASSET" --version) == "vein $version" ]]
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+
+      - name: Exercise installed bar and panel in a clean home
+        run: |
+          xvfb-run -a -s '-screen 0 1280x1024x24 -nolisten tcp' dbus-run-session -- bash tests/desktop.sh "$ASSET"
+          sha256sum "$ASSET" > "$ASSET.sha256"
+
+      - name: Publish the binary, checksum and installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c "$ASSET.sha256"
+          gh release create "$TAG" "$ASSET" "$ASSET.sha256" install.sh \
+            --target "$GITHUB_SHA" --title "Vein $TAG" \
+            --notes "Linux x86-64 for i3/X11. Includes resource icons, the control center and bundled fonts. [Installation and runtime dependencies](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/README.md#install)."

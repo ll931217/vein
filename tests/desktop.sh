@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Run under xvfb-run and dbus-run-session, never on the user's display.
+set -euo pipefail
+: "${1:?expected path to a Vein build}"
+export HOME
+HOME=$(mktemp -d)
+export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
+export XDG_RUNTIME_DIR="$HOME/runtime" NO_AT_BRIDGE=1
+mkdir -m700 "$XDG_RUNTIME_DIR"
+unset I3SOCK
+# Called indirectly by the EXIT trap on Ubuntu ShellCheck 0.9.
+# shellcheck disable=SC2317
+cleanup() {
+    if [[ -n ${bar:-} ]]; then kill "$bar" 2>/dev/null || true; fi
+    if [[ -n ${wm:-} ]]; then kill "$wm" 2>/dev/null || true; fi
+    rm -rf -- "$HOME"
+}
+trap 'cleanup' EXIT
+bash install.sh --local "$1"
+cd "$HOME"
+bin=$HOME/.local/bin
+"$bin/vein" --licenses > licenses
+[[ $(grep -c 'SIL OPEN FONT LICENSE' licenses) -eq 2 ]]
+printf '%s\n' '# i3 config file (v4)' 'font pango:monospace 10' > config
+i3 -c "$HOME/config" &
+wm=$!
+for _ in {1..50}; do
+    if i3-msg -t get_outputs >/dev/null 2>&1; then break; fi
+    sleep .1
+done
+"$bin/vein" &
+bar=$!
+timeout 8 xdotool search --sync --onlyvisible --name '^Vein$' >/dev/null
+timeout 5 "$bin/vein"
+# Verify Menu can launch the same executable, including from an arbitrary cwd.
+xdotool mousemove 100 1010 click 1
+timeout 8 xdotool search --sync --onlyvisible --name '^Vein Control Center$' >/dev/null
+timeout 5 "$bin/vein-panel"
+for _ in {1..50}; do
+    if ! xdotool search --onlyvisible --name '^Vein Control Center$' >/dev/null; then
+        kill -0 "$bar"
+        exit 0
+    fi
+    sleep .1
+done
+echo 'Panel did not close' >&2
+exit 1
