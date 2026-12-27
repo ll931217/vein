@@ -1,0 +1,53 @@
+# VEIN
+
+Vein is the i3/X11 bar for the x-cast desktop. One process owns the 36 px bottom docks, samples system resources and handles StatusNotifier items. A second Blood program opens the control center on demand.
+
+| Control | Action |
+| --- | --- |
+| VEIN | Click for x-cast. Right-click for the control center. |
+| MENU or clock | Toggle the control center on this display. Super+B targets the focused display. |
+| Workspace | Click to focus. Scroll to cycle through this display’s workspaces. |
+| CPU / MEM / LOAD | CPU busy percentage, memory usage and 1-, 5-, 15-minute load averages. |
+| Tray on primary display | Click, middle-click, right-click or scroll, depending on the application. |
+| AUDIO | Click to mute or unmute. Scroll in 5% steps. |
+| ALERTS | Click to pause or resume. Right-click to recall the last notification. |
+| Power | Open the x-cast power menu. Super+Shift+Q also opens it. |
+
+The control center includes media playback, volume, notifications, network preferences, Wi-Fi selection, Codex and Claude limits, and a calendar. Scroll for more sections. Click × or toggle the panel again to close it.
+
+## Customize
+
+Edit `~/.config/vein/plugins.json` and wait up to three seconds. See [the plugin guide](PLUGINS.md) for executable plugins and module switches.
+
+## Build on Arch Linux
+
+Use Blood 0.0.22, Clang, Xlib, Cairo, Fontconfig, Pango, GTK3, libdbusmenu-gtk3 and a session bus. The dock uses Xlib directly for i3 struts and Cairo/Pango for drawing. The C bridge in `tray.c` connects to GIO and GTK for application icons and menus. The panel uses GTK3 through Blood FFI.
+
+The personal desktop supplies i3-msg, x-cast and the Python helpers in `~/.config/eww/` for audio, media, network and usage data. Keep those files when switching bars. The Eww daemon and Quickshell are unnecessary.
+
+Run from the repository root with x-cast checked out alongside Vein.
+
+```sh
+set -eu
+blood test
+blood check
+blood lint
+clang -Wall -Wextra -Werror -fsyntax-only $(pkg-config --cflags dbusmenu-gtk3-0.4) tray.c
+blood build -o vein
+(cd panel && blood test && blood check && blood lint && blood build -o vein-panel)
+install -d ~/.local/bin ~/.local/share/vein/fonts
+install -m644 ../x-cast/assets/fonts/*.ttf ../x-cast/assets/fonts/*OFL.txt ~/.local/share/vein/fonts/
+install -m755 vein ~/.local/bin/vein.new
+install -m755 panel/vein-panel ~/.local/bin/vein-panel.new
+mv ~/.local/bin/vein.new ~/.local/bin/vein
+mv ~/.local/bin/vein-panel.new ~/.local/bin/vein-panel
+```
+
+Use these lines in the personal i3 config and its chezmoi template.
+
+```i3
+exec_always --no-startup-id $HOME/.local/bin/vein
+bindsym $mod+b exec --no-startup-id $HOME/.local/bin/vein-panel
+```
+
+Repeated launches on the same X display exit quietly. To run a rebuilt executable, close the control center, stop the old Vein process and launch `~/.local/bin/vein` again. For rollback, restore the previous startup and Super+B lines, reload i3, and run `python3 ~/.config/eww/bar.py start` before stopping Vein.
