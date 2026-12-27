@@ -1,5 +1,7 @@
 namespace vein
 
+priv const BAR_HEIGHT: i32 = 26
+
 // X11 LP64. A dock must advertise its type and output-specific strut
 // before mapping, so i3 reserves space without ever focusing the window.
 priv extern service X {
@@ -66,13 +68,13 @@ priv fn single_instance(d: u64) -> bool needs { X } {
 }
 
 priv fn dock(d: u64, x: i32, y: i32, width: i32) -> u64 needs { X } {
-    let win = X.create(d, X.root(d), x, y, width.to_u32(), 36, 0, 0, 0x0a0a0a)
+    let win = X.create(d, X.root(d), x, y, width.to_u32(), BAR_HEIGHT.to_u32(), 0, 0, 0x0a0a0a)
     let _ = X.name(d, win, c"Vein")
     let _ = X.class_hint(d, win, 67, 31, 8, 0, [118,101,105,110,0,86,101,105,110,0], 10)
     let _ = X.property(d, win, X.atom(d, c"_NET_WM_WINDOW_TYPE", 0), 4, 32, 0,
         [X.atom(d, c"_NET_WM_WINDOW_TYPE_DOCK", 0)], 1)
     let _ = X.property(d, win, X.atom(d, c"_NET_WM_STRUT_PARTIAL", 0), 6, 32, 0,
-        [0,0,0,36,0,0,0,0,0,0,x.to_u64(),(x+width-1).to_u64()], 12)
+        [0,0,0,BAR_HEIGHT.to_u64(),0,0,0,0,0,0,x.to_u64(),(x+width-1).to_u64()], 12)
     let _ = X.select(d, win, 32768 + 64 + 32 + 8 + 4)
     let _ = X.map_window(d, win)
     win
@@ -104,15 +106,15 @@ priv fn label(c: u64, x: i32, w: i32, value: str, color: u32, font: std.ffi.CStr
     let bounds = Bounds {}
     X.measure(layout, 0, mut bounds)
     ink(c, color)
-    X.point(c, x.to_f64(), ((37-bounds.h)/2).to_f64())
+    X.point(c, x.to_f64(), ((BAR_HEIGHT+1-bounds.h)/2).to_f64())
     X.show(c, layout)
 }
 
 priv fn mark(c: u64) needs { X } {
     ink(c, 0xdc1f3a)
-    X.point(c, 23.0, 8.0)
-    X.line(c, 29.0, 17.0)
-    X.curve(c, 36.0, 31.0, 10.0, 31.0, 17.0, 17.0)
+    X.point(c, 23.0, 5.0)
+    X.line(c, 28.0, 13.0)
+    X.curve(c, 34.0, 24.0, 12.0, 24.0, 18.0, 13.0)
     X.fill(c)
-    block(c, 18, 19, 10, 2, 0x0a0a0a)
+    block(c, 19, BAR_HEIGHT/2+1, 8, 2, 0x0a0a0a)
 }

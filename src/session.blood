@@ -23,7 +23,7 @@ test "change workspace without remapping docks" {
 priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sys.Process } {
     let x = std.bytes.load_i32_le(event,64)
     let y = std.bytes.load_i32_le(event,68)
-    if y < 0 || y >= 36 { return }
+    if y < 0 || y >= BAR_HEIGHT { return }
     let mouse = std.bytes.load_u32_le(event,84)
     for t in b.hits {
         if !contains(t,x) { continue }

@@ -1,6 +1,6 @@
 # VEIN
 
-Vein is the i3/X11 bar for the x-cast desktop. One process owns the 36 px bottom docks, samples system resources and handles StatusNotifier items. A second Blood program opens the control center on demand.
+Vein is the i3/X11 bar for the x-cast desktop. One process owns the 26 px bottom docks, samples system resources and handles StatusNotifier items. A second Blood program opens the control center on demand.
 
 | Control | Action |
 | --- | --- |
@@ -8,7 +8,7 @@ Vein is the i3/X11 bar for the x-cast desktop. One process owns the 36 px bottom
 | MENU or clock | Toggle the control center on this display. Super+B targets the focused display. |
 | Workspace | Click to focus. Scroll to cycle through this display’s workspaces. |
 | CPU / MEM / LOAD | CPU busy percentage, memory usage and 1-, 5-, 15-minute load averages. |
-| Tray on primary display | Click, middle-click, right-click or scroll, depending on the application. |
+| Tray beside power on primary display | Click, middle-click, right-click or scroll, depending on the application. |
 | AUDIO | Click to mute or unmute. Scroll in 5% steps. |
 | ALERTS | Click to pause or resume. Right-click to recall the last notification. |
 | Power | Open the x-cast power menu. Super+Shift+Q also opens it. |

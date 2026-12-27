@@ -17,7 +17,7 @@ priv fn tray_width() -> i32 needs { Tray } { Tray.count() * SLOT }
 
 priv fn tray_draw(ctx: u64, x: i32) needs { Tray } {
     for i in 0..Tray.count().to_u64() {
-        Tray.paint(ctx, i.to_i32(), x + i.to_i32() * SLOT + SLOT / 2, 18)
+        Tray.paint(ctx, i.to_i32(), x + i.to_i32() * SLOT + SLOT / 2, BAR_HEIGHT / 2)
     }
 }
 
