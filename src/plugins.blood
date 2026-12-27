@@ -1,0 +1,150 @@
+namespace vein
+
+@derive(Copy)
+priv struct CpuTicks { total: u64, idle: u64 }
+
+@derive(Copy)
+priv struct Sampler { previous: Option<CpuTicks> = .None }
+
+// Linux already accounts for guest and guest_nice in user and nice.
+priv fn cpu_ticks(raw: str) -> Option<CpuTicks> {
+    let line = raw[0..(raw.find("\n") ?? raw.len())]
+    let parts = std.text.split_whitespace(line)
+    if parts.len() < 9 || parts[0] != "cpu" { return .None }
+    let total = 0u64
+    let idle = 0u64
+    for i in 1..9 {
+        let ticks = std.num.parse_u64(parts[i]) ?? return .None
+        total = std.u64.checked_add(total, ticks) ?? return .None
+        if i == 4 || i == 5 { idle += ticks }
+    }
+    .Some(CpuTicks { total, idle })
+}
+
+priv fn percent(part: u64, total: u64) -> str {
+    if total == 0 || part > total { return "—" }
+    let rounded = (part.to_f64() * 100.0 / total.to_f64() + 0.5).to_u64()
+    "$rounded%"
+}
+
+priv fn cpu_usage(mut sampler: Sampler, raw: str) -> str {
+    let current = cpu_ticks(raw) ?? return "—"
+    let old = sampler.previous
+    sampler.previous = .Some(current)
+    let last = old ?? return "—"
+    if current.total <= last.total || current.idle < last.idle { return "—" }
+    let delta = current.total - last.total
+    let idle = current.idle - last.idle
+    if idle > delta { return "—" }
+    percent(delta - idle, delta)
+}
+
+priv fn memory_usage(raw: str) -> str {
+    let total = 0u64
+    for line in raw.lines() {
+        let parts = std.text.split_whitespace(line)
+        if parts.len() < 2 { continue }
+        if parts[0] == "MemTotal:" { total = std.num.parse_u64(parts[1]) ?? return "—" }
+        if parts[0] == "MemAvailable:" {
+            let available = std.num.parse_u64(parts[1]) ?? return "—"
+            if available > total { return "—" }
+            return percent(total - available, total)
+        }
+    }
+    "—"
+}
+
+priv fn load_averages(raw: str) -> str {
+    let parts = std.text.split_whitespace(raw)
+    if parts.len() < 3 { return "—" }
+    for i in 0..3 {
+        let n = std.num.parse_f64(parts[i]) ?? return "—"
+        if !n.is_finite() || n < 0.0 { return "—" }
+    }
+    "${parts[0]} ${parts[1]} ${parts[2]}"
+}
+
+priv fn resources(mut sampler: Sampler) -> str needs { std.sys.Fs } {
+    let cpu = cpu_usage(mut sampler, std.sys.Fs.read_text("/proc/stat") ?? "")
+    let mem = memory_usage(std.sys.Fs.read_text("/proc/meminfo") ?? "")
+    let load = load_averages(std.sys.Fs.read_text("/proc/loadavg") ?? "")
+    "CPU $cpu  MEM $mem  LOAD $load"
+}
+
+priv fn plugin_config() -> std.json.Value needs { std.sys.Fs, std.sys.Env } {
+    let base = std.sys.Env.var("XDG_CONFIG_HOME") ?? ""
+    if !base.starts_with("/") {
+        let home = std.sys.Env.var("HOME") ?? return .Null
+        if !home.starts_with("/") { return .Null }
+        base = "$home/.config"
+    }
+    let bytes = std.sys.Fs.read_regular_bounded("$base/vein/plugins.json", 16384) ?? return .Null
+    std.json.decode_value_bytes(bytes.view_of(), 8) ?? .Null
+}
+
+priv fn enabled(name: str) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let disabled = plugin_config().get("disabled") ?? return true
+    for i in 0..disabled.len() {
+        if (disabled.at(i) ?? continue).as_str() == .Some(name.clone()) { return false }
+    }
+    true
+}
+
+priv fn plugin_label(raw: str) -> str {
+    let line = raw.trim()
+    for c in line.chars() {
+        if c < 32 || (c >= 127 && c <= 159) || c == 8232 || c == 8233 { return "" }
+    }
+    line
+}
+
+// An entry is an argv array, never a shell fragment. Reap descendants on
+// timeout, invalid output, and even normal exit of a plugin's group leader.
+priv fn plugin_output(entry: std.json.Value, deadline: u64) -> str
+    needs { std.sys.Process, std.sys.Clock } {
+    if !entry.is_array() || entry.len() > 32 { return "" }
+    let path = (entry.at(0) ?? return "").as_str() ?? return ""
+    if !path.starts_with("/") || path.contains("\0") { return "" }
+    let cmd = std.sys.command(path)
+    for i in 1..entry.len() {
+        let arg = (entry.at(i) ?? return "").as_str() ?? return ""
+        if arg.contains("\0") { return "" }
+        cmd.args.push(move arg)
+    }
+    let now = std.sys.Clock.now()
+    if now >= deadline { return "" }
+    cmd.timeout_ns = std.num.min(deadline - now, 75_000_000)
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+        stdin: .Null, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true
+    }) ?? return ""
+    defer std.sys.IoChild.abort(move child)
+    let output = std.bytes.Bytes.new()
+    while output.len() <= 256 {
+        let remaining = std.u64.checked_sub(deadline, std.sys.Clock.now()) ?? return ""
+        if (child.read_stdout_within(mut output, remaining) ?? return "") == 0 {
+            let wait = std.u64.checked_sub(deadline, std.sys.Clock.now()) ?? return ""
+            if (child.wait_within(wait) ?? return "") != .Some(.Code(0)) { return "" }
+            return plugin_label(output.to_str() ?? return "")
+        }
+    }
+    ""
+}
+
+priv fn plugins(mut sampler: Sampler) -> Vec<str>
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
+    let entries = plugin_config().get("plugins") ?? std.json.Value.Null
+    if !entries.is_array() { return [resources(mut sampler)] }
+    let labels: Vec<str> = []
+    let deadline = std.sys.Clock.now() + 150_000_000
+    let sampled = false
+    for i in 0..std.num.min(entries.len(), 12) {
+        let entry = entries.at(i) ?? continue
+        if entry.as_str() == .Some("resources") {
+            if !sampled { labels.push(resources(mut sampler)); sampled = true }
+        } else {
+            let label = plugin_output(entry, deadline)
+            if !label.is_empty() { labels.push(move label) }
+        }
+    }
+    move labels
+}

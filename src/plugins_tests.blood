@@ -1,0 +1,53 @@
+namespace vein
+
+test "CPU measures changes excluding idle, iowait and double-counted guest ticks" {
+    let s = Sampler {}
+    assert cpu_usage(mut s, "cpu 10 0 0 80 10 0 0 0 6 0") == "—"
+    assert cpu_usage(mut s, "cpu 20 0 5 150 20 0 0 5 10 0\ncpu0 1 2 3") == "20%"
+    assert cpu_usage(mut s, "cpu 20 0 5 150 20 0 0 5 10 0") == "—"
+    assert cpu_usage(mut s, "cpu 1 0 0 2 0 0 0 0 0 0") == "—"
+    assert cpu_usage(mut s, "cpu 18446744073709551615 1 2 3 4 5 6 7") == "—"
+    assert cpu_usage(mut s, "cpu0 3") == "—"
+}
+
+test "memory accounts for reclaimable memory and load shows all three periods" {
+    assert memory_usage("MemTotal: 1200 kB\nMemFree: 100 kB\nMemAvailable: 400 kB\n") == "67%"
+    assert memory_usage("MemTotal: 0 kB\nMemAvailable: 0 kB") == "—"
+    assert memory_usage("MemTotal: 10 kB\nMemAvailable: 20 kB") == "—"
+    assert load_averages("0.10 2.11 3.40 2/1104 123") == "0.10 2.11 3.40"
+    assert load_averages("0.10 2.11 bad") == "—"
+    assert load_averages("") == "—"
+}
+
+test "default resources, explicit empty configuration and live module switches" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Process.Test, std.sys.Clock.Fixed } {
+        std.sys.Env.Test.set("XDG_CONFIG_HOME", "/cfg")
+        std.sys.Fs.make_dir_all("/cfg/vein")?
+        let path = "/cfg/vein/plugins.json"
+        let s = Sampler {}
+        assert enabled("audio")
+        assert plugins(mut s) == ["CPU —  MEM —  LOAD —"]
+        std.sys.write_text(path, r#"{"disabled":["audio"],"plugins":[]}"#)?
+        assert !enabled("audio")
+        assert enabled("clock")
+        assert plugins(mut s).is_empty()
+        std.sys.write_text(path, r#"{"plugins":["resources","resources","unknown"]}"#)?
+        assert plugins(mut s).len() == 1
+        std.sys.write_text(path, "broken")?
+        assert enabled("audio")
+        assert plugins(mut s).len() == 1
+    }
+}
+
+test "external plugins pass argv literally and reject multiline, oversized and nonzero output" {
+    provide { std.sys.Host } {
+        let deadline = std.sys.Clock.now() + 2_000_000_000
+        assert plugin_output(std.json.Value.parse(r#"["/usr/bin/echo","台北 ; %HOME%"]"#)?, deadline) == "台北 ; %HOME%"
+        assert plugin_output(std.json.Value.parse(r#"["echo","unsafe"]"#)?, deadline) == ""
+        assert plugin_output(std.json.Value.parse(r#"["/usr/bin/echo","a\nb"]"#)?, deadline) == ""
+        assert plugin_output(std.json.Value.parse(r#"["/usr/bin/printf","%300s","x"]"#)?, deadline) == ""
+        assert plugin_output(std.json.Value.parse(r#"["/usr/bin/false"]"#)?, deadline) == ""
+        assert plugin_output(std.json.Value.parse(r#"["/usr/bin/sleep","5"]"#)?, deadline) == ""
+        assert std.sys.Clock.now() < deadline
+    }
+}

@@ -1,0 +1,7 @@
+{
+  "disabled": [],
+  "plugins": [
+    "resources",
+    ["/usr/bin/date", "+%a %d %b"]
+  ]
+}
