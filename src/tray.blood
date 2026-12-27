@@ -1,0 +1,47 @@
+namespace vein
+
+// GDBus owns item discovery and menu lifetimes. Keep layout, hit testing
+// and X11 button mapping on the Blood side alongside the other controls.
+pub extern service Tray {
+    fn dispatch() -> i32 = "vein_tray_dispatch"
+    fn count() -> i32 = "vein_tray_count"
+    fn paint(ctx: u64, index: i32, x: i32, y: i32) = "vein_tray_paint"
+    fn activate(index: i32, action: std.ffi.CStr, x: i32, y: i32, delta: i32) = "vein_tray_activate"
+}
+
+priv const SLOT: i32 = 28
+
+priv fn tray_update() -> bool needs { Tray } { Tray.dispatch() != 0 }
+
+priv fn tray_width() -> i32 needs { Tray } { Tray.count() * SLOT }
+
+priv fn tray_draw(ctx: u64, x: i32) needs { Tray } {
+    for i in 0..Tray.count().to_u64() {
+        Tray.paint(ctx, i.to_i32(), x + i.to_i32() * SLOT + SLOT / 2, 18)
+    }
+}
+
+priv fn tray_index(offset: i32, width: i32) -> Option<i32> {
+    if offset < 0 || offset >= width { return .None }
+    .Some(offset / SLOT)
+}
+
+priv fn tray_click(offset: i32, button: u32, root_x: i32, root_y: i32) needs { Tray } {
+    let .Some(i) = tray_index(offset, tray_width()) else { return }
+    match button {
+        1 => Tray.activate(i, c"Activate", root_x, root_y, 0),
+        2 => Tray.activate(i, c"SecondaryActivate", root_x, root_y, 0),
+        3 => Tray.activate(i, c"ContextMenu", root_x, root_y, 0),
+        4 => Tray.activate(i, c"Scroll", root_x, root_y, 120),
+        5 => Tray.activate(i, c"Scroll", root_x, root_y, -120),
+        _ => ()
+    }
+}
+
+test "tray slot boundaries exclude neighboring controls" {
+    assert tray_index(-1, 56).is_none()
+    assert tray_index(0, 0).is_none()
+    assert tray_index(27, 56) == .Some(0)
+    assert tray_index(28, 56) == .Some(1)
+    assert tray_index(56, 56).is_none()
+}
