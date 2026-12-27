@@ -35,7 +35,7 @@ priv fn metric_icon(c: u64, center: i32, metric: Metric) needs { X } {
     X.thickness(c,1.5)
     match metric {
         .Cpu => {
-            ink(c,0xffaa82)
+            ink(c,0xff6577)
             for pin in [-3.0f64,0.0,3.0] {
                 X.point(c,x+pin,y-7.5)
                 X.line(c,x+pin,y-5.0)
@@ -47,21 +47,21 @@ priv fn metric_icon(c: u64, center: i32, metric: Metric) needs { X } {
                 X.line(c,x+7.5,y+pin)
             }
             X.stroke(c)
-            block(c,center-6,BAR_HEIGHT/2-6,12,12,0xff916d)
-            block(c,center-4,BAR_HEIGHT/2-4,8,8,0x431c20)
-            block(c,center-2,BAR_HEIGHT/2-2,4,4,0xffc199)
+            block(c,center-6,BAR_HEIGHT/2-6,12,12,0xff465a)
+            block(c,center-4,BAR_HEIGHT/2-4,8,8,0x400911)
+            block(c,center-2,BAR_HEIGHT/2-2,4,4,0xff6577)
         },
         .Memory => {
-            block(c,center-8,BAR_HEIGHT/2-5,16,9,0x78dbbe)
+            block(c,center-8,BAR_HEIGHT/2-5,16,9,0xff465a)
             for chip in [-6i32,-2,2] {
-                block(c,center+chip,BAR_HEIGHT/2-3,3,5,0x113937)
+                block(c,center+chip,BAR_HEIGHT/2-3,3,5,0x400911)
             }
             for pin in [-6i32,-3,1,4] {
-                block(c,center+pin,BAR_HEIGHT/2+4,2,2,0xffda8b)
+                block(c,center+pin,BAR_HEIGHT/2+4,2,2,0xff6577)
             }
         },
         .Load => {
-            ink(c,0xff566d)
+            ink(c,0xff465a)
             X.thickness(c,1.8)
             X.point(c,x-8.0,y)
             X.line(c,x-4.0,y)
@@ -70,7 +70,7 @@ priv fn metric_icon(c: u64, center: i32, metric: Metric) needs { X } {
             X.line(c,x+4.0,y)
             X.line(c,x+7.0,y)
             X.stroke(c)
-            block(c,center+6,BAR_HEIGHT/2-1,3,3,0xffb4bf)
+            block(c,center+6,BAR_HEIGHT/2-1,3,3,0xff6577)
         },
         .Text => {}
     }
@@ -90,7 +90,7 @@ priv fn speaker(c: u64, x: f64, y: f64, mode: Indicator) needs { X } {
         X.point(c,x+2.0,y+2.5)
         X.line(c,x+7.0,y-2.5)
     } else if mode == .Low || mode == .On {
-        ink(c,0x7acbff)
+        ink(c,0xff6577)
         X.point(c,x+1.5,y-3.0)
         X.curve(c,x+4.5,y-1.5,x+4.5,y+1.5,x+1.5,y+3.0)
         if mode == .On {
@@ -124,7 +124,7 @@ priv fn indicator(c: u64, mut b: Bar, right: i32, key: str, mode: Indicator) -> 
     if contains(t,b.pointer) { block(c,t.x,1,w,BAR_HEIGHT-1,0x292929) }
     let x = (right-w/2).to_f64()
     let y = (BAR_HEIGHT/2).to_f64()
-    ink(c,if mode == .Off { 0xff6577 } else if mode == .Unavailable { 0x919191 } else if key == "audio" { 0xd6edff } else { 0xffcf72 })
+    ink(c,if mode == .Unavailable { 0xa04450 } else if mode == .Off { 0xff8796 } else { 0xff465a })
     X.thickness(c,1.6)
     if key == "audio" { speaker(c,x,y,mode) } else { bell(c,x,y,mode == .Off) }
     b.hits.push(move t)
