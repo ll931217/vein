@@ -1,0 +1,194 @@
+namespace panel
+
+priv fn query(kind: str) -> std.json.Value needs { std.sys.Process } {
+    let cmd = std.sys.command("i3-msg")
+    cmd.args = ["-t", kind.clone()]
+    cmd.timeout_ns = 500_000_000
+    let out = std.sys.Process.run_status(cmd) ?? return .Null
+    std.json.Value.parse(out.stdout) ?? .Null
+}
+
+priv fn output(outputs: std.json.Value, workspaces: std.json.Value, index: Option<u64>) -> std.json.Value {
+    let focused = ""
+    for i in 0..workspaces.len() {
+        let ws = workspaces.at(i) ?? continue
+        if flag(ws, "focused") { focused = text(ws, "output") }
+    }
+    let fallback = std.json.Value.Null
+    let n = 0u64
+    for i in 0..outputs.len() {
+        let item = outputs.at(i) ?? continue
+        if !flag(item, "active") { continue }
+        if index == .Some(n) || (index.is_none() && text(item, "name") == focused) { return item }
+        if n == 0 || flag(item, "primary") { fallback = item.clone() }
+        n += 1
+    }
+    if index.is_some() { .Null } else { fallback }
+}
+
+// X selections disappear when their owning client exits. A second request
+// on the same output closes the window. A different output takes it over.
+@derive(Copy)
+priv struct Owner { display: u64, atom: u64, xid: u64 }
+
+priv fn acquire(window: u64, name: str) -> Option<Owner> needs { Gtk } {
+    Gtk.realize(window)
+    let xid = Gtk.xid(Gtk.surface(window))
+    let display = Gtk.xdisplay(Gtk.display())
+    let atom = Gtk.atom(display, c"_VEIN_PANEL", 0)
+    provide { std.mem.Arena } {
+        let local = Gtk.atom(display, std.ffi.CStr.from_str("_VEIN_PANEL_$name") ?? return .None, 0)
+        let previous = Gtk.owner(display, atom)
+        let closing = previous != 0 && previous == Gtk.owner(display, local)
+        let _ = Gtk.claim(display, atom, xid, 0)
+        if Gtk.owner(display, atom) != xid || closing { return .None }
+        let _ = Gtk.claim(display, local, xid, 0)
+    }
+    .Some(Owner { display, atom, xid })
+}
+
+priv fn run_action(home: str, args: str) needs { Gtk, std.sys.Process } {
+    let cmd = std.sys.command("python3")
+    let parts = args.split(" ")
+    cmd.args = ["$home/.config/eww/${parts[0]}.py"]
+    for i in 1..parts.len() { cmd.args.push(parts[i].clone()) }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+        stdin: .Null, stdout: .Null, stderr: .Null, detached: true, own_group: false, reset_sigpipe: true
+    }) ?? return
+    match std.sys.IoChild.detach(move child) {
+        .Ok(pid) => { if pid != 0 { let _ = Gtk.watch(pid, Gtk.reaped_cb().raw(), 0) } }
+        .Err(e) => {
+            let std.sys.IoDetachError { child: handle, .. } = move e
+            std.sys.IoChild.abort(move handle)
+        }
+    }
+}
+
+priv fn action(mut ui: Controls, now: u64) -> str needs { Gtk } {
+    let level = Gtk.value(ui.slider).to_u64()
+    if ui.level != level {
+        ui.changed = now + 120_000_000
+        ui.level = level
+        update(ui.percent, "$level%")
+    }
+    if ui.changed > 0 && now >= ui.changed {
+        ui.changed = 0
+        return "control volume set $level"
+    }
+    if clicked(ui.mute) { return "control volume mute" }
+    if clicked(ui.previous) { return "control music previous" }
+    if clicked(ui.play) { return "control music play-pause" }
+    if clicked(ui.next) { return "control music next" }
+    if clicked(ui.alerts) { return "control notifications pause" }
+    if clicked(ui.history) { return "control notifications history" }
+    if ui.automatic != 0 && clicked(ui.automatic) { return "network reset" }
+    if ui.wifi != 0 && clicked(ui.wifi) { return "network wifi" }
+    for choice in ui.choices {
+        if clicked(choice.widget) { return "network prefer ${choice.index}" }
+    }
+    ""
+}
+
+priv struct Panel {
+    home: str
+    owner: Owner
+    controls: Controls
+    next_desktop: u64 = 0
+    next_network: u64 = 0
+    next_usage: u64 = 0
+}
+
+priv fn tick(mut app: Panel) -> bool needs { Gtk, std.sys.Clock, std.sys.Process } {
+    while Gtk.pending() != 0 { let _ = Gtk.iterate(0) }
+    if clicked(app.controls.close) || Gtk.owner(app.owner.display, app.owner.atom) != app.owner.xid { return false }
+    let now = std.sys.Clock.now()
+    let args = action(mut app.controls, now)
+    if !args.is_empty() {
+        run_action(app.home, args)
+        if args.starts_with("network") { app.next_network = now + 1_000_000_000 }
+        else { app.next_desktop = now + 200_000_000 }
+    }
+    true
+}
+
+// Keep servicing GTK while a service or quota provider is slow. A closed
+// panel aborts only its reads, never an explicit user action.
+priv fn read_state(mut app: Panel, source: str) -> Option<str> needs { Gtk, std.sys.Process, std.sys.Clock } {
+    let cmd = std.sys.command("python3")
+    cmd.args = ["${app.home}/.config/eww/${source}.py"]
+    if source != "usage" { cmd.args.push("state") }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+        stdin: .Null, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true
+    }) ?? return .Some("")
+    defer std.sys.IoChild.abort(move child)
+    let deadline = std.sys.Clock.now() + 20_000_000_000
+    let data = std.bytes.Bytes.new()
+    while data.len() < 1_048_576 && std.sys.Clock.now() < deadline {
+        if !tick(mut app) { return .None }
+        let read = child.read_stdout_within(mut data, 20_000_000) catch {
+            std.sys.IoError { kind: .TimedOut, .. } => continue
+            std.sys.IoError { .. } => return .Some("")
+        }
+        if read == 0 {
+            if (child.wait_within(200_000_000) ?? return .Some("")) != .Some(.Code(0)) { return .Some("") }
+            return .Some(data.to_str() ?? "")
+        }
+    }
+    .Some("")
+}
+
+priv fn loop_panel(mut app: Panel) needs { Gtk, std.sys.Clock, std.sys.Process } {
+    while tick(mut app) {
+        let now = std.sys.Clock.now()
+        if now >= app.next_desktop {
+            app.next_desktop = now + 2_000_000_000
+            let data = read_state(mut app, "control") ?? return
+            desktop(mut app.controls, std.json.Value.parse(data) ?? .Null)
+        }
+        if now >= app.next_network {
+            app.next_network = now + 10_000_000_000
+            let data = read_state(mut app, "network") ?? return
+            network(mut app.controls, data)
+        }
+        if now >= app.next_usage {
+            app.next_usage = now + 30_000_000_000
+            let data = read_state(mut app, "usage") ?? return
+            limits(mut app.controls.limits, data)
+        }
+        std.sys.Clock.sleep(std.time.millis(24))
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Gtk } {
+        let home = std.sys.Env.var("HOME") ?? return 1
+        let args = std.os.args()
+        if args.len() > 1 { return 2 }
+        let index: Option<u64> = if args.is_empty() { .None } else { .Some(std.num.parse_u64(args[0]) ?? return 2) }
+        let target = output(query("get_outputs"), query("get_workspaces"), index)
+        if !target.is_object() || !theme(home) { return 1 }
+        let window = Gtk.window(1)
+        defer Gtk.destroy(window)
+        Gtk.title(window, c"Vein Control Center")
+        let rect = field(target, "rect")
+        let w = std.num.clamp(number(rect, "width"), 256, 448) - 16
+        let h = std.num.clamp(number(rect, "height"), 316, 936) - 96
+        Gtk.size(window, w.to_i32(), h.to_i32())
+        Gtk.position(window, number(rect, "x").to_i32() + 8,
+            number(rect, "y").to_i32() + number(rect, "height").to_i32() - h.to_i32() - 44)
+        let owner = acquire(window, text(target, "name")) ?? return 0
+        let app = Panel { home, owner, controls: build(window) }
+        Gtk.show(window)
+        loop_panel(mut app)
+        0
+    }
+}
+
+test "monitor indices skip inactive outputs and default to focus" {
+    let items = std.json.Value.parse(r#"[{"active":true,"name":"A","primary":true},{"active":false},{"active":true,"name":"B"}]"#)?
+    let focus = std.json.Value.parse(r#"[{"focused":true,"output":"B"}]"#)?
+    assert text(output(items, focus, .None), "name") == "B"
+    assert text(output(items, focus, .Some(0)), "name") == "A"
+    assert text(output(items, focus, .Some(1)), "name") == "B"
+    assert !output(items, focus, .Some(2)).is_object()
+}

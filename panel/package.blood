@@ -1,0 +1,9 @@
+Package {
+    name: "panel"
+    toolchain: "0.0.22"
+    entry: "panel.main"
+    ffi: Ffi {
+        symbols: ["FcConfig*", "gtk_*", "gdk_*", "g_*", "X*", "panel_reaped", "cairo_*"]
+        linux: Link { libs: ["cairo", "fontconfig", "gtk-3", "gdk-3", "gobject-2.0", "glib-2.0", "X11"] }
+    }
+}

@@ -1,0 +1,213 @@
+namespace panel
+
+priv fn field(v: std.json.Value, k: str) -> std.json.Value { v.get(k) ?? .Null }
+priv fn text(v: std.json.Value, k: str) -> str { field(v, k).as_str() ?? "" }
+priv fn flag(v: std.json.Value, k: str) -> bool { field(v, k).as_bool() ?? false }
+priv fn number(v: std.json.Value, k: str) -> u64 { field(v, k).as_u64() ?? 0 }
+
+@derive(Copy)
+priv struct Choice { widget: u64, index: u64 }
+priv struct Section {
+    parent: u64
+    content: u64 = 0
+    last: str = ""
+}
+
+priv fn section(parent: u64, name: str) -> Section needs { Gtk } {
+    Gtk.add(parent, Gtk.separator(0))
+    let _ = label(parent, name, c"heading")
+    let host = Gtk.box_new(1, 0)
+    Gtk.add(parent, host)
+    Section { parent: host }
+}
+
+priv fn replace_body(mut section: Section, raw: str) -> bool needs { Gtk } {
+    if section.content != 0 {
+        if section.last == raw { return false }
+        Gtk.destroy(section.content)
+    }
+    section.last = raw.clone()
+    section.content = Gtk.box_new(1, 8)
+    Gtk.add(section.parent, section.content)
+    true
+}
+
+priv struct Controls {
+    close: u64
+    clock: u64
+    date: u64
+    title: u64
+    artist: u64
+    previous: u64
+    play: u64
+    next: u64
+    mute: u64
+    slider: u64
+    percent: u64
+    brightness: u64
+    alerts: u64
+    history: u64
+    network: Section
+    limits: Section
+    automatic: u64 = 0
+    wifi: u64 = 0
+    choices: Vec<Choice> = []
+    level: u64 = 0
+    changed: u64 = 0
+}
+
+priv fn build(window: u64) -> Controls needs { Gtk } {
+    let shell = Gtk.box_new(1, 12)
+    Gtk.border(shell, 16)
+    Gtk.add(window, shell)
+    let header = row(shell)
+    Gtk.add(header, mark())
+    let _ = label(header, "VEIN", c"brand")
+    let _ = label(header, "CONTROL CENTER", c"heading")
+    let close = button(header, c"×")
+    let scroll = Gtk.scroll(0, 0)
+    Gtk.policy(scroll, 2, 1)
+    Gtk.pack(shell, scroll, 1, 1, 0)
+    let body = Gtk.box_new(1, 9)
+    Gtk.border(body, 6)
+    Gtk.add(scroll, body)
+    let time = row(body)
+    let clock = label(time, "--:--", c"clock")
+    let date = label(time, "", c"detail")
+    Gtk.add(body, Gtk.separator(0))
+    let _ = label(body, "NOW PLAYING", c"heading")
+    let title = label(body, "Loading…", c"heading_track")
+    let artist = label(body, "", c"detail")
+    let media = row(body)
+    let previous = button(media, c"Previous")
+    let play = button(media, c"Play")
+    Gtk.class_name(Gtk.style(play), c"primary")
+    let next = button(media, c"Next")
+    Gtk.add(body, Gtk.separator(0))
+    let audio = row(body)
+    let _ = label(audio, "AUDIO OUTPUT", c"heading")
+    let mute = button(audio, c"Mute")
+    let volume = row(body)
+    let slider = Gtk.scale(0, 0.0, 100.0, 1.0)
+    Gtk.draw_number(slider, 0)
+    Gtk.pack(volume, slider, 1, 1, 0)
+    let percent = Gtk.label(c"—")
+    Gtk.add(volume, percent)
+    let brightness = label(body, "", c"detail")
+    let notifications = row(body)
+    let alerts = button(notifications, c"Pause alerts")
+    let history = button(notifications, c"Last notification")
+    let network = section(body, "NETWORK")
+    let limits = section(body, "USAGE LIMITS")
+    Gtk.add(body, Gtk.separator(0))
+    Gtk.add(body, Gtk.calendar())
+    Controls { close, clock, date, title, artist, previous, play, next, mute, slider, percent,
+        brightness, alerts, history, network, limits }
+}
+
+priv fn desktop(mut ui: Controls, data: std.json.Value) needs { Gtk } {
+    update(ui.clock, if data.is_object() { text(data, "time") } else { "--:--" })
+    update(ui.date, text(data, "date"))
+    let media = field(data, "music")
+    update(ui.title, if media.is_object() { text(media, "title") } else { "Media unavailable" })
+    update(ui.artist, text(media, "artist"))
+    for widget in [ui.previous, ui.play, ui.next] { enable(widget, flag(media, "available")) }
+    Gtk.button_text(ui.play, if flag(media, "playing") { c"Pause" } else { c"Play" })
+    let volume = field(data, "volume")
+    let ok = flag(volume, "available")
+    enable(ui.mute, ok)
+    enable(ui.slider, ok)
+    Gtk.button_text(ui.mute, if flag(volume, "muted") { c"Unmute" } else { c"Mute" })
+    if ui.changed == 0 {
+        let n = number(volume, "value")
+        ui.level = std.num.min(n, 100)
+        Gtk.set_value(ui.slider, ui.level.to_f64())
+        update(ui.percent, if ok { "$n%" } else { "N/A" })
+    }
+    update(ui.brightness, text(data, "brightness"))
+    let notes = field(data, "notifications")
+    enable(ui.alerts, flag(notes, "available"))
+    enable(ui.history, flag(notes, "available"))
+    Gtk.button_text(ui.alerts, if flag(notes, "paused") { c"Resume alerts" } else { c"Pause alerts" })
+}
+
+priv fn connection(item: std.json.Value) -> str {
+    let kind = if text(item, "kind") == "wlan" { "Wi-Fi" } else { "Wired" }
+    let state = if flag(item, "connected") { "connected" } else { "disconnected" }
+    let route = if flag(item, "current_default") { " · IPv4 default" } else { "" }
+    "$kind · $state$route"
+}
+
+priv fn network(mut ui: Controls, raw: str) needs { Gtk } {
+    if !replace_body(mut ui.network, raw) { return }
+    let data = std.json.Value.parse(raw) ?? std.json.Value.Null
+    let box = ui.network.content
+    let headline = row(box)
+    let _ = label(headline, if data.is_object() { text(data, "status") } else { "Network unavailable" }, c"detail")
+    ui.automatic = button(headline, c"Automatic")
+    enable(ui.automatic, flag(data, "reset_available"))
+    ui.choices.clear()
+    let items = field(data, "interfaces")
+    for i in 0..items.len() {
+        let item = items.at(i) ?? continue
+        let line = row(box)
+        let _ = label(line, text(item, "name"), c"interface")
+        let widget = button(line, if flag(item, "preferred") { c"Preferred" } else { c"Prefer" })
+        let index = number(item, "index")
+        enable(widget, index > 0 && flag(data, "available") && flag(item, "eligible") && flag(item, "connected"))
+        ui.choices.push(Choice { widget, index })
+        let _ = label(box, connection(item), c"detail")
+        let reason = text(item, "reason")
+        if !reason.is_empty() { let _ = label(box, reason, c"detail") }
+    }
+    ui.wifi = button(box, c"Choose Wi-Fi network")
+    enable(ui.wifi, flag(data, "wifi_available"))
+    provide { std.mem.Arena } {
+        Gtk.tooltip(ui.wifi, std.ffi.CStr.from_str(text(data, "wifi_status")) ?? c"Wi-Fi")
+    }
+    Gtk.show(box)
+}
+
+priv fn used(item: std.json.Value) -> f64 {
+    std.num.clamp(field(item, "used").as_f64() ?? 0.0, 0.0, 100.0)
+}
+
+priv fn limits(mut section: Section, raw: str) needs { Gtk } {
+    if !replace_body(mut section, raw) { return }
+    let data = std.json.Value.parse(raw) ?? std.json.Value.Null
+    let box = section.content
+    for name in ["codex", "claude"] {
+        let provider = field(data, name)
+        let title = if name == "codex" { "CODEX" } else { "CLAUDE" }
+        let status = if provider.is_object() { text(provider, "status") } else { "Unavailable" }
+        let _ = label(box, "$title · $status", c"detail")
+        let items = field(provider, "windows")
+        for i in 0..items.len() {
+            let item = items.at(i) ?? continue
+            let fraction = used(item)
+            let left = (100.5 - fraction).to_u64()
+            let line = row(box)
+            let _ = label(line, text(item, "label"), c"quota")
+            let remaining = Gtk.label(c"")
+            update(remaining, "$left% left")
+            Gtk.add(line, remaining)
+            let bar = Gtk.progress()
+            Gtk.fraction(bar, fraction / 100.0)
+            Gtk.add(box, bar)
+            let reset = text(item, "reset_label")
+            let _ = label(box, "Resets $reset", c"detail")
+        }
+    }
+    Gtk.show(box)
+}
+
+test "connection displays preference separately from active IPv4 route" {
+    assert connection(std.json.Value.parse(r#"{"kind":"wlan","preferred":true}"#)?) == "Wi-Fi · disconnected"
+    assert connection(std.json.Value.parse(r#"{"connected":true,"current_default":true}"#)?) == "Wired · connected · IPv4 default"
+}
+
+test "progress is bounded for malformed and fractional percentages" {
+    assert used(std.json.Value.parse(r#"{"used":101}"#)?) == 100.0
+    assert used(std.json.Value.parse(r#"{"used":1.5}"#)?) == 1.5
+    assert used(.Null) == 0.0
+}

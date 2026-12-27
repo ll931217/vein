@@ -1,0 +1,170 @@
+namespace panel
+
+// GTK3 on Linux/X11. All child widgets are borrowed from their containers.
+priv extern service Gtk {
+    fn canvas(format: i32, w: i32, h: i32) -> u64 = "cairo_image_surface_create"
+    fn release_canvas(canvas: u64) = "cairo_surface_destroy"
+    fn pen(canvas: u64) -> u64 = "cairo_create"
+    fn release_pen(pen: u64) = "cairo_destroy"
+    fn rgb(pen: u64, r: f64, g: f64, b: f64) = "cairo_set_source_rgb"
+    fn point(pen: u64, x: f64, y: f64) = "cairo_move_to"
+    fn line(pen: u64, x: f64, y: f64) = "cairo_line_to"
+    fn curve(pen: u64, x: f64, y: f64, x2: f64, y2: f64, x3: f64, y3: f64) = "cairo_curve_to"
+    fn rect(pen: u64, x: f64, y: f64, w: f64, h: f64) = "cairo_rectangle"
+    fn fill(pen: u64) = "cairo_fill"
+    fn image(canvas: u64) -> u64 = "gtk_image_new_from_surface"
+    fn fonts() -> u64 = "FcConfigGetCurrent"
+    fn register(config: u64, path: std.ffi.CStr) -> i32 = "FcConfigAppFontAddFile"
+    fn backends(name: std.ffi.CStr) = "gdk_set_allowed_backends"
+    fn init(argc: u64, argv: u64) -> i32 = "gtk_init_check"
+    fn pending() -> i32 = "gtk_events_pending"
+    fn iterate(block: i32) -> i32 = "gtk_main_iteration_do"
+    fn window(kind: i32) -> u64 = "gtk_window_new"
+    fn title(window: u64, name: std.ffi.CStr) = "gtk_window_set_title"
+    fn size(window: u64, w: i32, h: i32) = "gtk_window_set_default_size"
+    fn position(window: u64, x: i32, y: i32) = "gtk_window_move"
+    fn realize(widget: u64) = "gtk_widget_realize"
+    fn show(widget: u64) = "gtk_widget_show_all"
+    fn destroy(widget: u64) = "gtk_widget_destroy"
+    fn sensitive(widget: u64, enabled: i32) = "gtk_widget_set_sensitive"
+    fn style(widget: u64) -> u64 = "gtk_widget_get_style_context"
+    fn class_name(context: u64, name: std.ffi.CStr) = "gtk_style_context_add_class"
+    fn css() -> u64 = "gtk_css_provider_new"
+    fn load(css: u64, text: std.ffi.CStr, size: i64, error: u64) -> i32 = "gtk_css_provider_load_from_data"
+    fn screen() -> u64 = "gdk_screen_get_default"
+    fn apply(screen: u64, css: u64, priority: u32) = "gtk_style_context_add_provider_for_screen"
+    fn release(obj: u64) = "g_object_unref"
+    fn box_new(direction: i32, spacing: i32) -> u64 = "gtk_box_new"
+    fn add(parent: u64, child: u64) = "gtk_container_add"
+    fn pack(parent: u64, child: u64, expand: i32, fill: i32, space: u32) = "gtk_box_pack_start"
+    fn border(parent: u64, pixels: u32) = "gtk_container_set_border_width"
+    fn separator(direction: i32) -> u64 = "gtk_separator_new"
+    fn label(text: std.ffi.CStr) -> u64 = "gtk_label_new"
+    fn align(label: u64, x: f32) = "gtk_label_set_xalign"
+    fn ellipsis(label: u64, mode: i32) = "gtk_label_set_ellipsize"
+    fn text(label: u64, text: std.ffi.CStr) = "gtk_label_set_text"
+    fn tooltip(widget: u64, text: std.ffi.CStr) = "gtk_widget_set_tooltip_text"
+    fn toggle(name: std.ffi.CStr) -> u64 = "gtk_toggle_button_new_with_label"
+    fn active(button: u64) -> i32 = "gtk_toggle_button_get_active"
+    fn reset(button: u64, active: i32) = "gtk_toggle_button_set_active"
+    fn button_text(button: u64, label: std.ffi.CStr) = "gtk_button_set_label"
+    fn scroll(h: u64, v: u64) -> u64 = "gtk_scrolled_window_new"
+    fn policy(widget: u64, horiz: i32, vert: i32) = "gtk_scrolled_window_set_policy"
+    fn calendar() -> u64 = "gtk_calendar_new"
+    fn scale(direction: i32, low: f64, high: f64, step: f64) -> u64 = "gtk_scale_new_with_range"
+    fn draw_number(scale: u64, visible: i32) = "gtk_scale_set_draw_value"
+    fn value(scale: u64) -> f64 = "gtk_range_get_value"
+    fn set_value(scale: u64, value: f64) = "gtk_range_set_value"
+    fn progress() -> u64 = "gtk_progress_bar_new"
+    fn fraction(bar: u64, value: f64) = "gtk_progress_bar_set_fraction"
+    fn display() -> u64 = "gdk_display_get_default"
+    fn xdisplay(display: u64) -> u64 = "gdk_x11_display_get_xdisplay"
+    fn surface(widget: u64) -> u64 = "gtk_widget_get_window"
+    fn xid(window: u64) -> u64 = "gdk_x11_window_get_xid"
+    fn atom(d: u64, name: std.ffi.CStr, only: i32) -> u64 = "XInternAtom"
+    fn owner(d: u64, selection: u64) -> u64 = "XGetSelectionOwner"
+    fn claim(d: u64, selection: u64, window: u64, time: u64) -> i32 = "XSetSelectionOwner"
+    fn watch(pid: u32, cb: u64, data: u64) -> u32 = "g_child_watch_add"
+    @c_symbol("panel_reaped")
+    fn reaped_cb() -> std.ffi.CFn<fn(u32, i32, u64)>
+}
+
+@c_fn("panel_reaped")
+pub fn reaped(_pid: u32, _status: i32, _data: u64) {}
+
+priv fn theme(home: str) -> bool needs { Gtk } {
+    provide { std.mem.Arena } {
+        for font in ["anton", "openmono-brand-700", "openmono-kinky-400"] {
+            let path = std.ffi.CStr.from_str("$home/.local/share/vein/fonts/$font.ttf") ?? continue
+            let _ = Gtk.register(Gtk.fonts(), path)
+        }
+    }
+    Gtk.backends(c"x11")
+    if Gtk.init(0, 0) == 0 { return false }
+    let sheet = Gtk.css()
+    defer Gtk.release(sheet)
+    let rules = """
+        * { border-radius: 0; box-shadow: none; background-image: none; text-shadow: none; font: 13px "OpenMono Kinky", monospace; color: #fff; }
+        window { background: #0a0a0a; border: 1px solid #393939; border-top: 3px solid #dc1f3a; }
+        .brand { font: 22px Anton, sans-serif; }
+        .heading, button label { font: bold 13px OpenMono, monospace; }
+        .heading { color: #ff6577; }
+        .clock { font: bold 30px OpenMono, monospace; }
+        .detail { color: #bcbcbc; }
+        button { background: #202020; border: 1px solid #393939; padding: 5px 9px; min-height: 16px; }
+        button:hover { background: #373737; }
+        button:active, button.primary, calendar:selected { background: #ff465a; }
+        button.primary label, button:active label, calendar:selected { color: #0a0a0a; }
+        button.primary:hover { background: #ff8290; }
+        button:disabled { background: #151515; }
+        button:disabled label { color: #929292; }
+        separator, trough { background: #303030; min-height: 1px; }
+        progressbar progress, progressbar trough { min-height: 4px; border: none; }
+        progress, highlight { background: #dc1f3a; }
+        scrollbar slider { background: #888; min-width: 4px; }
+        scale slider { background: #fff; min-height: 14px; min-width: 10px; }
+        calendar, calendar.header, tooltip { background: #151515; padding: 6px; }
+        calendar:indeterminate { color: #949494; }
+        """
+    provide { std.mem.Arena } {
+        if Gtk.load(sheet, std.ffi.CStr.from_str(rules) ?? return false, -1, 0) == 0 { return false }
+    }
+    Gtk.apply(Gtk.screen(), sheet, 800)
+    true
+}
+
+priv fn row(parent: u64) -> u64 needs { Gtk } {
+    let result = Gtk.box_new(0, 8)
+    Gtk.add(parent, result)
+    result
+}
+
+priv fn update(widget: u64, text: str) needs { Gtk } {
+    provide { std.mem.Arena } {
+        let value = std.ffi.CStr.from_str(text) ?? c"—"
+        Gtk.text(widget, value)
+        Gtk.tooltip(widget, value)
+    }
+}
+
+priv fn label(parent: u64, text: str, style: std.ffi.CStr) -> u64 needs { Gtk } {
+    let widget = Gtk.label(c"")
+    Gtk.class_name(Gtk.style(widget), style)
+    Gtk.align(widget, 0.0)
+    Gtk.ellipsis(widget, 3)
+    Gtk.pack(parent, widget, 1, 1, 0)
+    update(widget, text)
+    widget
+}
+
+priv fn button(parent: u64, text: std.ffi.CStr) -> u64 needs { Gtk } {
+    let widget = Gtk.toggle(text)
+    Gtk.add(parent, widget)
+    widget
+}
+
+priv fn clicked(widget: u64) -> bool needs { Gtk } {
+    if Gtk.active(widget) == 0 { return false }
+    Gtk.reset(widget, 0)
+    true
+}
+
+priv fn enable(widget: u64, ok: bool) needs { Gtk } {
+    Gtk.sensitive(widget, if ok { 1 } else { 0 })
+}
+
+priv fn mark() -> u64 needs { Gtk } {
+    let canvas = Gtk.canvas(0, 18, 22)
+    defer Gtk.release_canvas(canvas)
+    let pen = Gtk.pen(canvas)
+    defer Gtk.release_pen(pen)
+    Gtk.rgb(pen, 220.0 / 255.0, 31.0 / 255.0, 58.0 / 255.0)
+    Gtk.point(pen, 9.0, 1.0)
+    Gtk.line(pen, 15.0, 10.0)
+    Gtk.curve(pen, 22.0, 24.0, -4.0, 24.0, 3.0, 10.0)
+    Gtk.fill(pen)
+    Gtk.rgb(pen, 0.039, 0.039, 0.039)
+    Gtk.rect(pen, 4.0, 12.0, 10.0, 2.0)
+    Gtk.fill(pen)
+    Gtk.image(canvas)
+}
