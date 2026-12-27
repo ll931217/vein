@@ -17,7 +17,7 @@ priv struct State {
     audio: Indicator = .Hidden
     alerts: Indicator = .Hidden
     clock: str = ""
-    stats: Vec<str> = []
+    stats: Vec<Reading> = []
     tray: bool = true
     power: bool = true
     workspaces: bool = true
@@ -91,9 +91,30 @@ priv fn reading_width(text: str) -> i32 {
     cells*8+16
 }
 
-priv fn readings(c: u64, left: i32, right: i32, output: str, stats: Vec<str>) needs { X, std.mem.Arena } {
+priv const METRIC_SPACE: i32 = 20
+
+// Preserve the configured order, shortening long external labels first.
+priv fn reading_slots(stats: Vec<Reading>, available: i32) -> Vec<i32> {
+    let budget = available
+    for item in stats {
+        if item.metric != .Text { budget -= reading_width(item.value)+METRIC_SPACE }
+    }
+    let widths: Vec<i32> = []
+    for item in stats {
+        let width = reading_width(item.value)
+        if item.metric == .Text {
+            width = if budget >= 24 { std.num.min(width,budget) } else { 0 }
+            budget -= width
+        } else { width += METRIC_SPACE }
+        widths.push(width)
+    }
+    move widths
+}
+
+priv fn readings(c: u64, left: i32, right: i32, output: str, stats: Vec<Reading>) needs { X, std.mem.Arena } {
+    let widths = reading_slots(stats,right-left-8)
     let total = 0i32
-    for item in stats { total += reading_width(item) }
+    for width in widths { total += width }
     let first = std.num.max(left+8,right-total)
     let start = first
     let info = "i3 / $output"
@@ -102,11 +123,15 @@ priv fn readings(c: u64, left: i32, right: i32, output: str, stats: Vec<str>) ne
         if left > WORKSPACE_START { divider(c,left+2) }
         label(c,left+3,width,info,0xbebebe,c"OpenMono Kinky,monospace 13px")
     }
-    for item in stats {
-        let w = std.num.min(reading_width(item),right-start)
-        if w < 24 { break }
+    for i in 0..stats.len() {
+        if widths[i] == 0 { continue }
+        let item = stats[i]
+        let inset = if item.metric == .Text { 0i32 } else { METRIC_SPACE }
+        let w = std.num.min(widths[i],right-start)
+        if w < 24+inset { break }
         if start > first { divider(c,start) }
-        label(c,start+4,w-8,item,0xe1e1e1,c"OpenMono Kinky,monospace 13px")
+        if inset > 0 { metric_icon(c,start+16,item.metric) }
+        label(c,start+4+inset,w-8-inset,item.value,0xe1e1e1,c"OpenMono Kinky,monospace 13px")
         start += w
     }
 }

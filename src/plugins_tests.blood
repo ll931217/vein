@@ -25,17 +25,22 @@ test "default resources, explicit empty configuration and live module switches" 
         std.sys.Fs.make_dir_all("/cfg/vein")?
         let path = "/cfg/vein/plugins.json"
         let s = Sampler {}
+        let unavailable: Vec<Reading> = [
+            Reading { metric: .Cpu, value: "—" },
+            Reading { metric: .Memory, value: "—" },
+            Reading { metric: .Load, value: "—" }
+        ]
         assert enabled("audio")
-        assert plugins(mut s) == ["CPU —","MEM —","LOAD —"]
+        assert plugins(mut s) == unavailable
         std.sys.write_text(path, r#"{"disabled":["audio"],"plugins":[]}"#)?
         assert !enabled("audio")
         assert enabled("clock")
         assert plugins(mut s).is_empty()
         std.sys.write_text(path, r#"{"plugins":["resources","resources","unknown"]}"#)?
-        assert plugins(mut s) == ["CPU —","MEM —","LOAD —"]
+        assert plugins(mut s) == unavailable
         std.sys.write_text(path, "broken")?
         assert enabled("audio")
-        assert plugins(mut s) == ["CPU —","MEM —","LOAD —"]
+        assert plugins(mut s) == unavailable
     }
 }
 
@@ -50,4 +55,18 @@ test "external plugins pass argv literally and reject multiline, oversized and n
         assert plugin_output(std.json.Value.parse(r#"["/usr/bin/sleep","5"]"#)?, deadline) == ""
         assert std.sys.Clock.now() < deadline
     }
+}
+
+test "long external labels cannot crowd out resource values" {
+    let stats: Vec<Reading> = [
+        Reading { value: "CPU external text" },
+        Reading { metric: .Cpu, value: "9%" },
+        Reading { metric: .Memory, value: "52%" },
+        Reading { metric: .Load, value: "0.25 1.42 1.90" }
+    ]
+    let widths = reading_slots(stats, 340)
+    assert stats[0].metric == .Text
+    assert widths[0] >= 24 && widths[0] < reading_width(stats[0].value)
+    for i in 1..4 { assert widths[i] == reading_width(stats[i].value) + METRIC_SPACE }
+    assert reading_slots(stats, 280)[0] == 0
 }

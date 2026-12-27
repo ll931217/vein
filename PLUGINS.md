@@ -18,7 +18,9 @@ to add a date label after the resource monitor.
 
 ## Resource monitor
 
-`CPU 12%  MEM 42%  LOAD 1.20 0.85 0.70`
+The chip shows CPU usage, the RAM module shows memory usage, and the pulse
+line shows system load. Each icon precedes its values. External plugins keep
+their original text even when it starts with CPU, MEM or LOAD.
 
 CPU measures busy time across all logical processors since the previous sample.
 It counts idle and I/O wait as idle and excludes duplicate guest counters. The
