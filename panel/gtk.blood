@@ -1,7 +1,7 @@
 namespace panel
 
 // GTK3 on Linux/X11. All child widgets are borrowed from their containers.
-priv extern service Gtk {
+pub extern service Gtk {
     fn canvas(format: i32, w: i32, h: i32) -> u64 = "cairo_image_surface_create"
     fn release_canvas(canvas: u64) = "cairo_surface_destroy"
     fn pen(canvas: u64) -> u64 = "cairo_create"

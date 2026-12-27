@@ -159,31 +159,28 @@ priv fn loop_panel(mut app: Panel) needs { Gtk, std.sys.Clock, std.sys.Process }
     }
 }
 
-pub fn main() -> u8 {
-    provide { std.sys.Host, Gtk } {
-        let home = std.sys.Env.var("HOME") ?? return 1
-        let args = std.os.args()
-        if args.len() > 1 { return 2 }
-        let index: Option<u64> = if args.is_empty() { .None } else { .Some(std.num.parse_u64(args[0]) ?? return 2) }
-        let target = output(query("get_outputs"), query("get_workspaces"), index)
-        if !target.is_object() || !theme(home) { return 1 }
-        let window = Gtk.window(1)
-        defer Gtk.destroy(window)
-        Gtk.title(window, c"Vein Control Center")
-        let rect = field(target, "rect")
-        let w = std.num.clamp(number(rect, "width"), 256, 448) - 16
-        let h = std.num.clamp(number(rect, "height"), 316, 936) - 96
-        Gtk.size(window, w.to_i32(), h.to_i32())
-        let dock_height = 26i32
-        let gap = 8i32
-        Gtk.position(window, number(rect, "x").to_i32() + gap,
-            number(rect, "y").to_i32() + number(rect, "height").to_i32() - h.to_i32() - dock_height - gap)
-        let owner = acquire(window, text(target, "name")) ?? return 0
-        let app = Panel { home, owner, controls: build(window) }
-        Gtk.show(window)
-        loop_panel(mut app)
-        0
-    }
+pub fn run(args: Vec<str>) -> u8 needs { Gtk, std.sys.Process, std.sys.Clock, std.sys.Env } {
+    let home = std.sys.Env.var("HOME") ?? return 1
+    if args.len() > 1 { return 2 }
+    let index: Option<u64> = if args.is_empty() { .None } else { .Some(std.num.parse_u64(args[0]) ?? return 2) }
+    let target = output(query("get_outputs"), query("get_workspaces"), index)
+    if !target.is_object() || !theme(home) { return 1 }
+    let window = Gtk.window(1)
+    defer Gtk.destroy(window)
+    Gtk.title(window, c"Vein Control Center")
+    let rect = field(target, "rect")
+    let w = std.num.clamp(number(rect, "width"), 256, 448) - 16
+    let h = std.num.clamp(number(rect, "height"), 316, 936) - 96
+    Gtk.size(window, w.to_i32(), h.to_i32())
+    let dock_height = 26i32
+    let gap = 8i32
+    Gtk.position(window, number(rect, "x").to_i32() + gap,
+        number(rect, "y").to_i32() + number(rect, "height").to_i32() - h.to_i32() - dock_height - gap)
+    let owner = acquire(window, text(target, "name")) ?? return 0
+    let app = Panel { home, owner, controls: build(window) }
+    Gtk.show(window)
+    loop_panel(mut app)
+    0
 }
 
 test "monitor indices skip inactive outputs and default to focus" {

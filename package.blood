@@ -3,6 +3,7 @@ Package {
     version: "0.1.0"
     src: "src"
     entry: "vein.main"
+    deps: [Dep { name: "panel", allow_ffi: true }]
     ffi: Ffi {
         symbols: ["X*", "cairo_*", "pango_*", "g_*", "FcConfigAppFontAddFile", "vein_tray_*", "vein_status_*"]
         linux: Link {
