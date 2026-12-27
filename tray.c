@@ -155,6 +155,11 @@ static void refresh(Item *i) {
     GDBusConnection *c, const char *sender, const char *path, const char *iface, const char *signal,           \
         GVariant *params, gpointer data
 static void changed(SIGNAL_ARGS) {
+    (void)c;
+    (void)sender;
+    (void)path;
+    (void)iface;
+    (void)params;
     Item *i = find(data);
     if (i && (g_str_has_prefix(signal, "New") || !strcmp(signal, "PropertiesChanged"))) refresh(i);
 }
@@ -183,6 +188,8 @@ static void remove_key(const char *key) {
 }
 
 static void vanished(GDBusConnection *c, const char *name, gpointer data) {
+    (void)c;
+    (void)name;
     remove_key(data);
 }
 
@@ -213,6 +220,12 @@ static gboolean add(const char *service, const char *sender) {
 
 static GVariant *property(GDBusConnection *c, const char *sender, const char *path, const char *iface,
                           const char *key, GError **err, gpointer data) {
+    (void)c;
+    (void)sender;
+    (void)path;
+    (void)iface;
+    (void)err;
+    (void)data;
     if (!strcmp(key, "ProtocolVersion")) return g_variant_new_int32(0);
     if (!strcmp(key, "IsStatusNotifierHostRegistered")) return g_variant_new_boolean(TRUE);
     GVariantBuilder b;
@@ -224,6 +237,10 @@ static GVariant *property(GDBusConnection *c, const char *sender, const char *pa
 
 static void method(GDBusConnection *c, const char *sender, const char *path, const char *iface,
                    const char *name, GVariant *args, GDBusMethodInvocation *inv, gpointer data) {
+    (void)c;
+    (void)path;
+    (void)iface;
+    (void)data;
     const char *service;
     g_variant_get(args, "(&s)", &service);
     if (!strcmp(name, "RegisterStatusNotifierHost"))
@@ -237,6 +254,11 @@ static void method(GDBusConnection *c, const char *sender, const char *path, con
 }
 
 static void watch_signal(SIGNAL_ARGS) {
+    (void)c;
+    (void)sender;
+    (void)path;
+    (void)iface;
+    (void)data;
     if (owner || !g_variant_is_of_type(params, G_VARIANT_TYPE("(s)"))) return;
     const char *service;
     g_variant_get(params, "(&s)", &service);
@@ -245,6 +267,8 @@ static void watch_signal(SIGNAL_ARGS) {
 }
 
 static void seed(GObject *object, GAsyncResult *res, gpointer data) {
+    (void)object;
+    (void)data;
     g_autoptr(GVariant) reply = g_dbus_connection_call_finish(bus, res, NULL);
     if (!reply) return;
     g_autoptr(GVariant) list = NULL;
@@ -260,10 +284,15 @@ static void seed(GObject *object, GAsyncResult *res, gpointer data) {
 // Queue behind any existing watcher. Keep items through the handoff so
 // non-re-registering clients survive an Eww shutdown.
 static void acquired(GDBusConnection *c, const char *name, gpointer data) {
+    (void)c;
+    (void)name;
+    (void)data;
     owner = TRUE;
     announce("StatusNotifierHostRegistered", NULL);
 }
 static void lost(GDBusConnection *c, const char *name, gpointer data) {
+    (void)name;
+    (void)data;
     owner = FALSE;
     if (!c) return;
     g_dbus_connection_call(c, WATCH, PATH_W, WATCH, "RegisterStatusNotifierHost", g_variant_new("(s)", host),
