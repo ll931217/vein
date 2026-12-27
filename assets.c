@@ -9,6 +9,19 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+// Clang omits assembler-only .incbin inputs from its dependency file.
+// Check each path so Blood rebuilds this object when an asset changes.
+#if !__has_include("assets/fonts/anton.ttf") || \
+    !__has_include("assets/fonts/openmono-brand-700.ttf") || \
+    !__has_include("assets/fonts/openmono-kinky-400.ttf") || \
+    !__has_include("assets/fonts/anton-OFL.txt") || \
+    !__has_include("assets/fonts/OpenMono-OFL.txt") || \
+    !__has_include("helpers/control.py") || \
+    !__has_include("helpers/network.py") || \
+    !__has_include("helpers/usage.py")
+#error "Missing Vein font, license or desktop helper"
+#endif
+
 // Keep a single read-only copy of each file in the executable. Text needs
 // a trailing NUL for Blood's CStr. The TTF byte count excludes that byte.
 #define FILE_BYTES(path) ".incbin \"" path "\"\n"
