@@ -47,10 +47,23 @@ priv fn acquire(window: u64, name: str) -> Option<Owner> needs { Gtk } {
     .Some(Owner { display, atom, xid })
 }
 
-priv fn run_action(home: str, args: str) needs { Gtk, std.sys.Process } {
+pub struct Scripts { pub control: str, pub network: str, pub usage: str }
+
+priv fn command(scripts: Scripts, source: str) -> std.sys.Command {
     let cmd = std.sys.command("python3")
+    let code = match source {
+        "control" => scripts.control.clone(),
+        "network" => scripts.network.clone(),
+        "usage" => scripts.usage.clone(),
+        _ => "raise SystemExit(2)"
+    }
+    cmd.args = ["-I","-c",code]
+    cmd
+}
+
+priv fn run_action(scripts: Scripts, args: str) needs { Gtk, std.sys.Process } {
     let parts = args.split(" ")
-    cmd.args = ["$home/.config/eww/${parts[0]}.py"]
+    let cmd = command(scripts,parts[0])
     for i in 1..parts.len() { cmd.args.push(parts[i].clone()) }
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
         stdin: .Null, stdout: .Null, stderr: .Null, detached: true, own_group: false, reset_sigpipe: true
@@ -90,7 +103,7 @@ priv fn action(mut ui: Controls, now: u64) -> str needs { Gtk } {
 }
 
 priv struct Panel {
-    home: str
+    scripts: Scripts
     owner: Owner
     controls: Controls
     next_desktop: u64 = 0
@@ -104,7 +117,7 @@ priv fn tick(mut app: Panel) -> bool needs { Gtk, std.sys.Clock, std.sys.Process
     let now = std.sys.Clock.now()
     let args = action(mut app.controls, now)
     if !args.is_empty() {
-        run_action(app.home, args)
+        run_action(app.scripts, args)
         if args.starts_with("network") { app.next_network = now + 1_000_000_000 }
         else { app.next_desktop = now + 200_000_000 }
     }
@@ -114,8 +127,7 @@ priv fn tick(mut app: Panel) -> bool needs { Gtk, std.sys.Clock, std.sys.Process
 // Keep servicing GTK while a service or quota provider is slow. A closed
 // panel aborts only its reads, never an explicit user action.
 priv fn read_state(mut app: Panel, source: str) -> Option<str> needs { Gtk, std.sys.Process, std.sys.Clock } {
-    let cmd = std.sys.command("python3")
-    cmd.args = ["${app.home}/.config/eww/${source}.py"]
+    let cmd = command(app.scripts,source)
     if source != "usage" { cmd.args.push("state") }
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
         stdin: .Null, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true
@@ -159,12 +171,11 @@ priv fn loop_panel(mut app: Panel) needs { Gtk, std.sys.Clock, std.sys.Process }
     }
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { Gtk, std.sys.Process, std.sys.Clock, std.sys.Env } {
-    let home = std.sys.Env.var("HOME") ?? return 1
+pub fn run(args: Vec<str>, move scripts: Scripts) -> u8 needs { Gtk, std.sys.Process, std.sys.Clock } {
     if args.len() > 1 { return 2 }
     let index: Option<u64> = if args.is_empty() { .None } else { .Some(std.num.parse_u64(args[0]) ?? return 2) }
     let target = output(query("get_outputs"), query("get_workspaces"), index)
-    if !target.is_object() || !theme(home) { return 1 }
+    if !target.is_object() || !theme() { return 1 }
     let window = Gtk.window(1)
     defer Gtk.destroy(window)
     Gtk.title(window, c"Vein Control Center")
@@ -177,7 +188,7 @@ pub fn run(args: Vec<str>) -> u8 needs { Gtk, std.sys.Process, std.sys.Clock, st
     Gtk.position(window, number(rect, "x").to_i32() + gap,
         number(rect, "y").to_i32() + number(rect, "height").to_i32() - h.to_i32() - dock_height - gap)
     let owner = acquire(window, text(target, "name")) ?? return 0
-    let app = Panel { home, owner, controls: build(window) }
+    let app = Panel { scripts, owner, controls: build(window) }
     Gtk.show(window)
     loop_panel(mut app)
     0

@@ -13,8 +13,6 @@ pub extern service Gtk {
     fn rect(pen: u64, x: f64, y: f64, w: f64, h: f64) = "cairo_rectangle"
     fn fill(pen: u64) = "cairo_fill"
     fn image(canvas: u64) -> u64 = "gtk_image_new_from_surface"
-    fn fonts() -> u64 = "FcConfigGetCurrent"
-    fn register(config: u64, path: std.ffi.CStr) -> i32 = "FcConfigAppFontAddFile"
     fn backends(name: std.ffi.CStr) = "gdk_set_allowed_backends"
     fn init(argc: u64, argv: u64) -> i32 = "gtk_init_check"
     fn pending() -> i32 = "gtk_events_pending"
@@ -72,13 +70,7 @@ pub extern service Gtk {
 @c_fn("panel_reaped")
 pub fn reaped(_pid: u32, _status: i32, _data: u64) {}
 
-priv fn theme(home: str) -> bool needs { Gtk } {
-    provide { std.mem.Arena } {
-        for font in ["anton", "openmono-brand-700", "openmono-kinky-400"] {
-            let path = std.ffi.CStr.from_str("$home/.local/share/vein/fonts/$font.ttf") ?? continue
-            let _ = Gtk.register(Gtk.fonts(), path)
-        }
-    }
+priv fn theme() -> bool needs { Gtk } {
     Gtk.backends(c"x11")
     if Gtk.init(0, 0) == 0 { return false }
     let sheet = Gtk.css()

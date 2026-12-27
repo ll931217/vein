@@ -20,7 +20,12 @@ test "change workspace without remapping docks" {
     assert a != geometry(r#"[{"name":"DP","active":true,"rect":{"width":2560}}]"#)
 }
 
-priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sys.Process } {
+priv fn has_launcher() -> bool needs { std.sys.Env, std.sys.Fs } {
+    let home = std.sys.Env.var("HOME") ?? return false
+    std.sys.Fs.exists("$home/.local/bin/x-cast") ?? false
+}
+
+priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sys.Process, std.sys.Fs, std.sys.Env } {
     let x = std.bytes.load_i32_le(event,64)
     let y = std.bytes.load_i32_le(event,68)
     if y < 0 || y >= BAR_HEIGHT { return }
@@ -31,11 +36,14 @@ priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sy
             tray_click(x-t.x,mouse,std.bytes.load_i32_le(event,72),std.bytes.load_i32_le(event,76))
         } else if t.key == "audio" {
             let op = match mouse { 1 => "mute", 4 => "up", 5 => "down", _ => return }
-            let _ = query("python3",[helper.clone(),"volume",op])
+            let _ = query("python3",["-I","-c",helper.clone(),"volume",op])
         } else if t.key == "alerts" {
-            let _ = query("python3",[helper.clone(),"notifications",if mouse == 3 { "history" } else if mouse == 1 { "pause" } else { return }])
-        } else if t.key == "panel" || (t.key == "launcher" && mouse == 3) {
-            if mouse == 1 || mouse == 3 { let _ = query("i3-msg",["exec --no-startup-id ~/.local/bin/vein-panel $index"]) }
+            let _ = query("python3",["-I","-c",helper.clone(),"notifications",if mouse == 3 { "history" } else if mouse == 1 { "pause" } else { return }])
+        } else if t.key == "panel" || (t.key == "launcher" && (mouse == 3 || !has_launcher())) {
+            if mouse == 1 || mouse == 3 {
+                let (pid, _) = std.sys.Fs.temp_seed("vein")
+                let _ = query("i3-msg",["exec --no-startup-id /proc/$pid/exe panel $index"])
+            }
         } else if t.key == "power" || t.key == "launcher" {
             let op = if t.key == "power" { "power" } else { "toggle" }
             if mouse == 1 { let _ = query("i3-msg",["exec --no-startup-id ~/.local/bin/x-cast $op"]) }
@@ -53,7 +61,7 @@ priv fn status(mut s: State, mut sampler: Sampler)
     needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
     s.stats = plugins(mut sampler)
     s.tray = enabled("tray")
-    s.power = enabled("power")
+    s.power = enabled("power") && has_launcher()
     s.workspaces = enabled("workspaces")
     s.clock = if enabled("clock") { query("date",["+%a %d %b  %H:%M"]) } else { "" }
 }
@@ -79,22 +87,40 @@ test "service events redraw only when visible icons change" {
     assert !sync_icons(mut s,DesktopStatus { level: 25, paused: 1 },false,false)
 }
 
-priv fn fonts(home: str) needs { X, std.mem.Arena } {
-    for name in ["anton.ttf","openmono-brand-700.ttf","openmono-kinky-400.ttf"] {
-        let path = std.ffi.CStr.from_str("$home/.local/share/vein/fonts/$name") ?? continue
-        let _ = X.face(0,path)
-    }
+priv fn open_panel(args: Vec<str>) -> u8 needs { X, panel.Gtk, std.sys.Process, std.sys.Clock } {
+    panel.run(args, panel.Scripts {
+        control: X.helper(c"control").to_str() ?? return 1
+        network: X.helper(c"network").to_str() ?? return 1
+        usage: X.helper(c"usage").to_str() ?? return 1
+    })
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, X, Tray, Monitor } {
+    provide { std.sys.Host, X, Tray, Monitor, panel.Gtk } {
+        let args = std.os.args()
+        if args == ["--version"] {
+            std.sys.Stdio.write_out("vein 0.1.0\n") ?? return 1
+            return 0
+        }
+        if args == ["--help"] {
+            std.sys.Stdio.write_out("Usage: vein [panel [monitor-index] | --version | --licenses | --help]\n") ?? return 1
+            return 0
+        }
+        if args == ["--licenses"] {
+            std.sys.Stdio.write_out(X.licenses().to_str() ?? return 1) ?? return 1
+            return 0
+        }
+        X.fonts()
+        if !args.is_empty() && args[0] == "panel" { return open_panel(args.slice(1,args.len())) }
+        let cmdline = std.sys.Fs.read_text("/proc/self/cmdline") ?? ""
+        let program = cmdline.split("\0")[0]
+        if program == "vein-panel" || program.ends_with("/vein-panel") { return open_panel(args) }
+        if !args.is_empty() { std.sys.Stdio.eprintln("See vein --help"); return 2 }
         let d = X.open(0)
         if d == 0 { std.sys.Stdio.eprintln("Vein requires an X11 display"); return 1 }
         defer { let _ = X.close(d) }
         if !single_instance(d) { return 0 }
-        let home = std.sys.Env.var("HOME") ?? return 1
-        provide { std.mem.Arena } { fonts(home) }
-        let helper = "$home/.config/eww/control.py"
+        let helper = X.helper(c"control").to_str() ?? return 1
         Monitor.start()
         let show_audio = false
         let show_alerts = false
