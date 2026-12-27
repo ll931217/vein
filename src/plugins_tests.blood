@@ -26,16 +26,16 @@ test "default resources, explicit empty configuration and live module switches" 
         let path = "/cfg/vein/plugins.json"
         let s = Sampler {}
         assert enabled("audio")
-        assert plugins(mut s) == ["CPU —  MEM —  LOAD —"]
+        assert plugins(mut s) == ["CPU —","MEM —","LOAD —"]
         std.sys.write_text(path, r#"{"disabled":["audio"],"plugins":[]}"#)?
         assert !enabled("audio")
         assert enabled("clock")
         assert plugins(mut s).is_empty()
         std.sys.write_text(path, r#"{"plugins":["resources","resources","unknown"]}"#)?
-        assert plugins(mut s).len() == 1
+        assert plugins(mut s) == ["CPU —","MEM —","LOAD —"]
         std.sys.write_text(path, "broken")?
         assert enabled("audio")
-        assert plugins(mut s).len() == 1
+        assert plugins(mut s) == ["CPU —","MEM —","LOAD —"]
     }
 }
 

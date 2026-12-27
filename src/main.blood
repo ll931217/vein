@@ -17,7 +17,7 @@ priv struct State {
     audio: Indicator = .Hidden
     alerts: Indicator = .Hidden
     clock: str = ""
-    stats: str = ""
+    stats: Vec<str> = []
     tray: bool = true
     power: bool = true
     workspaces: bool = true
@@ -71,10 +71,50 @@ priv fn button(c: u64, mut b: Bar, x: i32, w: i32, key: str, value: str, color: 
     b.hits.push(move t)
 }
 
+priv const WORKSPACE_START: i32 = 132
+
+priv fn divider(c: u64, x: i32) needs { X } {
+    block(c,x,BAR_HEIGHT/2-7,1,14,0x494949)
+}
+
+priv fn separate(c: u64, edge: i32, width: i32) -> i32 needs { X } {
+    if edge == width { return edge }
+    divider(c,edge-1)
+    edge-1
+}
+
+// Keep the workspace and status groups anchored to opposite edges. Give
+// display metadata lower priority than resource readings on narrow outputs.
+priv fn reading_width(text: str) -> i32 {
+    let cells = 0i32
+    for ch in text.chars() { cells += if ch >= 0x2e80 { 2 } else { 1 } }
+    cells*8+16
+}
+
+priv fn readings(c: u64, left: i32, right: i32, output: str, stats: Vec<str>) needs { X, std.mem.Arena } {
+    let total = 0i32
+    for item in stats { total += reading_width(item) }
+    let first = std.num.max(left+8,right-total)
+    let start = first
+    let info = "i3 / $output"
+    let width = reading_width(info)
+    if start-left >= width+8 {
+        if left > WORKSPACE_START { divider(c,left+2) }
+        label(c,left+3,width,info,0xbebebe,c"OpenMono Kinky,monospace 13px")
+    }
+    for item in stats {
+        let w = std.num.min(reading_width(item),right-start)
+        if w < 24 { break }
+        if start > first { divider(c,start) }
+        label(c,start+4,w-8,item,0xe1e1e1,c"OpenMono Kinky,monospace 13px")
+        start += w
+    }
+}
+
 priv fn spaces(c: u64, mut b: Bar, values: std.json.Value, end: i32) -> i32 needs { X, std.mem.Arena } {
     b.ids.clear()
     b.active = 0
-    let x = 154i32
+    let x = WORKSPACE_START
     let entries: Vec<std.json.Value> = []
     for i in 0..values.len() {
         let ws = values.at(i) ?? continue
@@ -85,7 +125,7 @@ priv fn spaces(c: u64, mut b: Bar, values: std.json.Value, end: i32) -> i32 need
     for ws in entries {
         let id = number(ws,"id")
         let name = string(ws,"name")
-        let w = std.num.min(cap,std.num.clamp(name.len().to_i32()*8+18,36,170))
+        let w = std.num.min(cap,std.num.clamp(name.len().to_i32()*8+12,28,170))
         let active = flag(ws,"focused")
         let visible = flag(ws,"visible")
         let urgent = flag(ws,"urgent")
@@ -109,45 +149,41 @@ priv fn render(d: u64, mut b: Bar, s: State) needs { X, Tray, std.mem.Arena } {
     block(c,0,0,b.width,BAR_HEIGHT,0x0a0a0a)
     block(c,0,0,b.width,1,0x303030)
     b.hits.clear()
-    button(c,mut b,0,88,"launcher","",0xffffff,0)
+    button(c,mut b,0,78,"launcher","",0xffffff,0)
     mark(c)
-    label(c,35,42,"VEIN",0xffffff,c"Anton,DejaVu Sans 18px")
-    block(c,0,0,88,2,0xdc1f3a)
-    button(c,mut b,88,60,"panel","MENU",0xd0d0d0,0)
-    block(c,148,BAR_HEIGHT/2-7,1,14,0x414141)
-    let right = b.width-8
-    let compact = b.width < 1300
+    label(c,32,42,"VEIN",0xffffff,c"Anton,DejaVu Sans 18px")
+    block(c,0,0,78,2,0xdc1f3a)
+    divider(c,78)
+    button(c,mut b,79,50,"panel","MENU",0xd0d0d0,0)
+    divider(c,129)
+    let right = b.width
     if s.power {
-        right -= 42
-        button(c,mut b,right,42,"power","⏻",0xff6577,0)
+        right -= 32
+        button(c,mut b,right,32,"power","⏻",0xff6577,0)
     }
     if b.primary && s.tray {
         let width = tray_width()
         if width > 0 {
-            right -= width+8
+            right = separate(c,right,b.width)
+            right -= width
             tray_draw(c,right)
             b.hits.push(Target { x: right, w: width, key: "tray" })
         }
     }
     if !s.clock.is_empty() {
-        let w = if compact { 158i32 } else { 182i32 }
+        right = separate(c,right,b.width)
+        let w = reading_width(s.clock)
         right -= w
         button(c,mut b,right,w,"panel",s.clock,0xffffff,0)
     }
-    right -= indicator(c,mut b,right,"alerts",s.alerts)
-    right -= indicator(c,mut b,right,"audio",s.audio)
-    block(c,right-6,BAR_HEIGHT/2-7,1,14,0x414141)
-    let left = if s.workspaces { spaces(c,mut b,s.spaces,std.num.max(190,right-315)) } else { 154 }
-    let info = "i3 / ${b.name}"
-    let gap = right-left-24
-    let show_output = gap >= 407 || s.stats.is_empty()
-    let center = if s.stats.is_empty() { info.clone() } else if show_output { "$info    ${s.stats}" } else { s.stats.clone() }
-    let width = std.num.min(gap,center.len().to_i32()*8+16)
-    let start = std.num.clamp((b.width-width)/2,left+12,right-12-width)
-    if width > 0 {
-        block(c,start-6,BAR_HEIGHT/2-2,5,5,0xdc1f3a)
-        label(c,start,width,center,0xe1e1e1,if compact { c"OpenMono Kinky,monospace 12px" } else { c"OpenMono Kinky,monospace 13px" })
+    if s.alerts != .Hidden || s.audio != .Hidden {
+        right = separate(c,right,b.width)
+        right -= indicator(c,mut b,right,"alerts",s.alerts)
+        right -= indicator(c,mut b,right,"audio",s.audio)
     }
+    if !s.stats.is_empty() { right = separate(c,right,b.width) }
+    let left = if s.workspaces { spaces(c,mut b,s.spaces,std.num.max(WORKSPACE_START+28,right-340)) } else { WORKSPACE_START }
+    readings(c,left,right,b.name,s.stats)
     X.source(c)
     X.paint(c)
 }

@@ -64,11 +64,11 @@ priv fn load_averages(raw: str) -> str {
     "${parts[0]} ${parts[1]} ${parts[2]}"
 }
 
-priv fn resources(mut sampler: Sampler) -> str needs { std.sys.Fs } {
+priv fn resources(mut sampler: Sampler) -> Vec<str> needs { std.sys.Fs } {
     let cpu = cpu_usage(mut sampler, std.sys.Fs.read_text("/proc/stat") ?? "")
     let mem = memory_usage(std.sys.Fs.read_text("/proc/meminfo") ?? "")
     let load = load_averages(std.sys.Fs.read_text("/proc/loadavg") ?? "")
-    "CPU $cpu  MEM $mem  LOAD $load"
+    ["CPU $cpu","MEM $mem","LOAD $load"]
 }
 
 priv fn plugin_config() -> std.json.Value needs { std.sys.Fs, std.sys.Env } {
@@ -133,14 +133,17 @@ priv fn plugin_output(entry: std.json.Value, deadline: u64) -> str
 priv fn plugins(mut sampler: Sampler) -> Vec<str>
     needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
     let entries = plugin_config().get("plugins") ?? std.json.Value.Null
-    if !entries.is_array() { return [resources(mut sampler)] }
+    if !entries.is_array() { return resources(mut sampler) }
     let labels: Vec<str> = []
     let deadline = std.sys.Clock.now() + 150_000_000
     let sampled = false
     for i in 0..std.num.min(entries.len(), 12) {
         let entry = entries.at(i) ?? continue
         if entry.as_str() == .Some("resources") {
-            if !sampled { labels.push(resources(mut sampler)); sampled = true }
+            if !sampled {
+                for part in resources(mut sampler) { labels.push(part.clone()) }
+                sampled = true
+            }
         } else {
             let label = plugin_output(entry, deadline)
             if !label.is_empty() { labels.push(move label) }

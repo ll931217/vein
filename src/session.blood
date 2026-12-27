@@ -51,7 +51,7 @@ priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sy
 
 priv fn status(mut s: State, mut sampler: Sampler)
     needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
-    s.stats = std.text.join(plugins(mut sampler),"   /   ")
+    s.stats = plugins(mut sampler)
     s.tray = enabled("tray")
     s.power = enabled("power")
     s.workspaces = enabled("workspaces")
