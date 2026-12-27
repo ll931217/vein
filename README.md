@@ -1,21 +1,62 @@
 # VEIN
 
-Vein is the i3/X11 bar for the x-cast desktop. One process owns the 26 px bottom docks, samples system resources and handles StatusNotifier items. A second Blood program opens the control center on demand.
+Vein is the i3/X11 bar for the x-cast desktop. One process owns the 26 px bottom docks, samples system resources and handles StatusNotifier items. The same executable opens the control center on demand.
 
 ![Vein with workspace 2 selected, CPU, memory and load averages, audio, notifications, clock, tray and power](docs/screenshots/bar.png)
+
+## Install
+
+The Linux x86-64 release includes the bar, panel, fonts and Python helpers in one executable. It runs in an i3/X11 session with D-Bus and uses shared system libraries. Install the runtime packages for your distribution first.
+
+**Arch Linux**
+
+```sh
+sudo pacman -S --needed curl gtk3 libdbusmenu-gtk3 libpulse i3-wm python
+```
+
+**Ubuntu 24.04**
+
+```sh
+sudo apt install curl libgtk-3-0t64 libdbusmenu-gtk3-4 libpulse-mainloop-glib0 i3-wm python3
+```
+
+Run the [installer](install.sh) as your regular user.
+
+```sh
+curl -fsSL https://github.com/ll931217/vein/releases/latest/download/install.sh | bash
+```
+
+It verifies the binary against the release’s SHA-256 checksum and installs it in `~/.local/bin`. It links `vein-panel` to `vein` for older shortcuts and saves an existing regular panel executable as `vein-panel.before-vein`. It leaves your i3 config untouched.
+
+Start with `~/.local/bin/vein`. For automatic startup and **Super+B**, replace any conflicting bar or shortcut entries in `~/.config/i3/config` with these lines.
+
+```i3
+exec_always --no-startup-id $HOME/.local/bin/vein
+bindsym $mod+b exec --no-startup-id $HOME/.local/bin/vein panel
+```
+
+Run the installer again to upgrade. Close the panel and restart Vein to load the new build. Repeated launches on the same display leave the running bar in place.
+
+To inspect the script and install a specific version, download it first.
+
+```sh
+curl -fLO https://github.com/ll931217/vein/releases/download/v0.1.0/install.sh
+less install.sh
+bash install.sh --version v0.1.0
+```
 
 ## Controls
 
 | Control | Action |
 | --- | --- |
-| VEIN | Click for x-cast. Right-click for the control center. |
+| VEIN | Click for x-cast or the control center if x-cast is absent. Right-click for the control center. |
 | MENU or clock | Toggle the control center on this display. Super+B targets the focused display. |
 | Workspace | Click to focus. Scroll to cycle through this display’s workspaces. |
-| CPU / MEM / LOAD | CPU busy percentage, memory usage and 1-, 5-, 15-minute load averages. |
+| Chip / RAM stick / activity line | CPU busy percentage, memory usage and 1-, 5-, 15-minute load averages. |
 | Tray beside power on primary display | Click, middle-click, right-click or scroll, depending on the application. |
 | Speaker | Click to mute or unmute. Scroll in 5% steps. Open Menu for the exact volume. |
 | Bell | Click to pause or resume. Right-click to recall the last notification. |
-| Power | Open the x-cast power menu. Super+Shift+Q also opens it. |
+| Power | Open the x-cast power menu. The icon appears when x-cast is installed. |
 
 A red cross marks muted audio. A slashed red bell means notifications are paused. Dim icons indicate an unavailable service.
 
@@ -33,37 +74,26 @@ The panel screenshots use sample media, network and usage data.
 
 Edit `~/.config/vein/plugins.json` and wait up to three seconds. See [the plugin guide](PLUGINS.md) for executable plugins and module switches.
 
-## Build on Arch Linux
+## Desktop integrations
 
-Use Blood 0.0.22, Clang, Xlib, Cairo, Fontconfig, Pango, GTK3, libdbusmenu-gtk3, libpulse, libpulse-mainloop-glib and a session bus. The dock uses Xlib directly for i3 struts and Cairo/Pango for drawing. The C bridge in `tray.c` connects to GIO and GTK for application icons and menus. The panel uses GTK3 through Blood FFI.
+- Audio uses PulseAudio or PipeWire’s PulseAudio server. Install `wpctl` or `pactl` for controls, Dunst for notifications and `playerctl` for media.
+- Network controls integrate with iwd and iwgtk. Switching preferences requires `pkexec` and the optional `/usr/local/libexec/eww-network-preference` helper. Vein can display network status without it.
+- Usage data comes from the Codex CLI and a compatible Claude status-line cache at `~/.cache/eww-usage/claude.json`. Vein runs independently of Eww and Quickshell.
+- Run `vein --licenses` for the bundled Anton and OpenMono font licenses.
 
-The bar listens for default sink and volume changes through PipeWire’s PulseAudio server and for Dunst pause changes over D-Bus. The C bridge in `status.c` shares the tray’s GLib event loop. Blood maps the latest values to icons. Only clicks, scrolling and the open panel need the desktop control helper.
+## Build from source
 
-The personal desktop supplies i3-msg, x-cast and the Python helpers in `~/.config/eww/` for audio, media, network and usage data. Keep those files when switching bars. The Eww daemon and Quickshell are unnecessary.
-
-Run from the repository root with x-cast checked out alongside Vein.
+Use Blood 0.0.22, Clang and the development headers for GTK3, Xlib, Fontconfig, Cairo, Pango, libdbusmenu-gtk3 and libpulse. From the repository root, run
 
 ```sh
-set -eu
 blood test
 blood check
 blood lint
-clang -Wall -Wextra -Werror -fsyntax-only $(pkg-config --cflags dbusmenu-gtk3-0.4 libpulse-mainloop-glib) tray.c status.c
-blood build -o vein
-(cd panel && blood test && blood check && blood lint && blood build -o vein-panel)
-install -d ~/.local/bin ~/.local/share/vein/fonts
-install -m644 ../x-cast/assets/fonts/*.ttf ../x-cast/assets/fonts/*OFL.txt ~/.local/share/vein/fonts/
-install -m755 vein ~/.local/bin/vein.new
-install -m755 panel/vein-panel ~/.local/bin/vein-panel.new
-mv ~/.local/bin/vein.new ~/.local/bin/vein
-mv ~/.local/bin/vein-panel.new ~/.local/bin/vein-panel
+python3 -IB helpers/test_helpers.py
+bash tests/install.sh
+clang -Wall -Wextra -Werror -fsyntax-only $(pkg-config --cflags dbusmenu-gtk3-0.4 libpulse-mainloop-glib) tray.c status.c assets.c
+BLOOD_CPU=generic blood build vein.main -o vein
+bash install.sh --local ./vein
 ```
 
-Use these lines in the personal i3 config and its chezmoi template.
-
-```i3
-exec_always --no-startup-id $HOME/.local/bin/vein
-bindsym $mod+b exec --no-startup-id $HOME/.local/bin/vein-panel
-```
-
-Repeated launches on the same X display exit quietly. To run a rebuilt executable, close the control center, stop the old Vein process and launch `~/.local/bin/vein` again. For rollback, restore the previous startup and Super+B lines, reload i3, and run `python3 ~/.config/eww/bar.py start` before stopping Vein.
+For a new release, update the version in `package.blood` and `src/main.blood`, push to `main`, then run [Publish Linux release](.github/workflows/release.yml) from GitHub Actions. The workflow verifies the version, tests the installed bar and panel on a virtual display, then publishes the binary, checksum and installer.
