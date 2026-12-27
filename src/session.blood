@@ -49,18 +49,34 @@ priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sy
     }
 }
 
-priv fn status(mut s: State, helper: str, mut sampler: Sampler)
+priv fn status(mut s: State, mut sampler: Sampler)
     needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
     s.stats = std.text.join(plugins(mut sampler),"   /   ")
     s.tray = enabled("tray")
     s.power = enabled("power")
     s.workspaces = enabled("workspaces")
     s.clock = if enabled("clock") { query("date",["+%a %d %b  %H:%M"]) } else { "" }
-    let state = std.json.Value.parse(query("python3",[helper.clone(),"bar-state"])) ?? std.json.Value.Null
-    let vol = field(state,"volume")
-    let alerts = field(state,"notifications")
-    s.audio = audio_icon(enabled("audio"),vol)
-    s.alerts = alerts_icon(enabled("alerts"),alerts)
+}
+
+// Read only the in-process cache. The existing GLib dispatch handles both
+// subscriptions. A volume change within the same icon range needs no repaint.
+priv fn sync_icons(mut s: State, data: DesktopStatus, audio: bool, alerts: bool) -> bool {
+    let speaker_state = audio_icon(audio,data)
+    let bell_state = alerts_icon(alerts,data)
+    if s.audio == speaker_state && s.alerts == bell_state { return false }
+    s.audio = speaker_state
+    s.alerts = bell_state
+    true
+}
+
+test "service events redraw only when visible icons change" {
+    let s = State {}
+    assert sync_icons(mut s,DesktopStatus { level: 80, paused: 0 },true,true)
+    assert !sync_icons(mut s,DesktopStatus { level: 75, paused: 0 },true,true)
+    assert sync_icons(mut s,DesktopStatus { level: 75, paused: 1 },true,true)
+    assert sync_icons(mut s,DesktopStatus {},true,true)
+    assert sync_icons(mut s,DesktopStatus {},false,false)
+    assert !sync_icons(mut s,DesktopStatus { level: 25, paused: 1 },false,false)
 }
 
 priv fn fonts(home: str) needs { X, std.mem.Arena } {
@@ -71,7 +87,7 @@ priv fn fonts(home: str) needs { X, std.mem.Arena } {
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, X, Tray } {
+    provide { std.sys.Host, X, Tray, Monitor } {
         let d = X.open(0)
         if d == 0 { std.sys.Stdio.eprintln("Vein requires an X11 display"); return 1 }
         defer { let _ = X.close(d) }
@@ -79,6 +95,9 @@ pub fn main() -> u8 {
         let home = std.sys.Env.var("HOME") ?? return 1
         provide { std.mem.Arena } { fonts(home) }
         let helper = "$home/.config/eww/control.py"
+        Monitor.start()
+        let show_audio = false
+        let show_alerts = false
         let current = X.atom(d,c"_NET_CURRENT_DESKTOP",0)
         let desktops = X.atom(d,c"_NET_DESKTOP_NAMES",0)
         let _ = X.select(d,X.root(d),4194304)
@@ -106,7 +125,6 @@ pub fn main() -> u8 {
                     if bars[i].win != window { continue }
                     if kind == 5 {
                         click(bars[i],i,event,helper)
-                        next = 0
                     }
                     if kind == 6 { bars[i].pointer = std.bytes.load_i32_le(event,64) }
                     if kind == 8 { bars[i].pointer = -1 }
@@ -122,10 +140,13 @@ pub fn main() -> u8 {
                     layout = move key
                 }
                 if bars.is_empty() && now-started > 5_000_000_000 { std.sys.Stdio.eprintln("Vein could not find an active i3 output"); return 1 }
-                status(mut state,helper,mut sampler)
+                status(mut state,mut sampler)
+                show_audio = enabled("audio")
+                show_alerts = enabled("alerts")
                 next = now + 3_000_000_000
                 refresh = true
             }
+            if sync_icons(mut state,Monitor.snapshot(),show_audio,show_alerts) { redraw = true }
             if refresh {
                 if (try std.json.Value.parse(query("i3-msg",["-t","get_workspaces"]))) is .Ok(value) {
                     state.spaces = move value

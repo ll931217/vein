@@ -4,11 +4,11 @@ Package {
     src: "src"
     entry: "vein.main"
     ffi: Ffi {
-        symbols: ["X*", "cairo_*", "pango_*", "g_*", "FcConfigAppFontAddFile", "vein_tray_*"]
+        symbols: ["X*", "cairo_*", "pango_*", "g_*", "FcConfigAppFontAddFile", "vein_tray_*", "vein_status_*"]
         linux: Link {
-            c_sources: ["tray.c"]
+            c_sources: ["tray.c", "status.c"]
             c_flags: ["-I/usr/include/libdbusmenu-gtk3-0.4", "-I/usr/include/libdbusmenu-glib-0.4", "-I/usr/include/gtk-3.0", "-I/usr/include/pango-1.0", "-I/usr/include/cloudproviders", "-I/usr/include/cairo", "-I/usr/include/gdk-pixbuf-2.0", "-I/usr/include/glycin-2", "-I/usr/include/at-spi2-atk/2.0", "-I/usr/include/at-spi-2.0", "-I/usr/include/atk-1.0", "-I/usr/include/dbus-1.0", "-I/usr/lib/dbus-1.0/include", "-I/usr/include/fribidi", "-I/usr/include/pixman-1", "-I/usr/include/harfbuzz", "-I/usr/include/freetype2", "-I/usr/include/libpng16", "-I/usr/include/gio-unix-2.0", "-I/usr/include/glib-2.0", "-I/usr/lib/glib-2.0/include", "-I/usr/include/libmount", "-I/usr/include/blkid", "-I/usr/include/sysprof-6"]
-            libs: ["X11", "fontconfig", "pango-1.0", "pangocairo-1.0", "cairo", "dbusmenu-gtk3", "gtk-3", "gdk-3", "gdk_pixbuf-2.0", "gio-2.0", "gobject-2.0", "glib-2.0"]
+            libs: ["pulse-mainloop-glib", "pulse", "X11", "fontconfig", "pango-1.0", "pangocairo-1.0", "cairo", "dbusmenu-gtk3", "gtk-3", "gdk-3", "gdk_pixbuf-2.0", "gio-2.0", "gobject-2.0", "glib-2.0"]
         }
     }
 }

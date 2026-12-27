@@ -3,18 +3,30 @@ namespace vein
 @derive(Copy, Eq)
 priv enum Indicator { Hidden, Unavailable, Off, Quiet, Low, On }
 
-priv fn audio_icon(show: bool, vol: std.json.Value) -> Indicator {
-    if !show { return .Hidden }
-    if !flag(vol,"available") { return .Unavailable }
-    if flag(vol,"muted") { return .Off }
-    let level = number(vol,"value")
-    if level == 0 { .Quiet } else if level < 50 { .Low } else { .On }
+@repr(C)
+@derive(Copy, Eq)
+priv struct DesktopStatus {
+    level: i32 = -1
+    muted: i32 = 0
+    paused: i32 = -1
 }
 
-priv fn alerts_icon(show: bool, alerts: std.json.Value) -> Indicator {
+priv extern service Monitor {
+    fn start() = "vein_status_start"
+    fn snapshot() -> DesktopStatus = "vein_status_snapshot"
+}
+
+priv fn audio_icon(show: bool, data: DesktopStatus) -> Indicator {
     if !show { return .Hidden }
-    if !flag(alerts,"available") { return .Unavailable }
-    if flag(alerts,"paused") { .Off } else { .On }
+    if data.level < 0 { return .Unavailable }
+    if data.muted != 0 { return .Off }
+    if data.level == 0 { .Quiet } else if data.level < 50 { .Low } else { .On }
+}
+
+priv fn alerts_icon(show: bool, data: DesktopStatus) -> Indicator {
+    if !show { return .Hidden }
+    if data.paused < 0 { return .Unavailable }
+    if data.paused != 0 { .Off } else { .On }
 }
 
 priv fn speaker(c: u64, x: f64, y: f64, mode: Indicator) needs { X } {
@@ -72,12 +84,14 @@ priv fn indicator(c: u64, mut b: Bar, right: i32, key: str, mode: Indicator) -> 
 }
 
 test "icons distinguish hidden, unavailable, muted and zero volume" {
-    assert audio_icon(false,.Null) == .Hidden
-    assert audio_icon(true,.Null) == .Unavailable
-    assert audio_icon(true,std.json.Value.parse(r#"{"available":true,"muted":true,"value":70}"#)?) == .Off
-    assert audio_icon(true,std.json.Value.parse(r#"{"available":true,"value":0}"#)?) == .Quiet
-    assert audio_icon(true,std.json.Value.parse(r#"{"available":true,"value":49}"#)?) == .Low
-    assert audio_icon(true,std.json.Value.parse(r#"{"available":true,"value":50}"#)?) == .On
-    assert alerts_icon(true,std.json.Value.parse(r#"{"available":true,"paused":true}"#)?) == .Off
-    assert alerts_icon(true,std.json.Value.parse(r#"{"available":true,"paused":false}"#)?) == .On
+    assert audio_icon(false,DesktopStatus {}) == .Hidden
+    assert audio_icon(true,DesktopStatus {}) == .Unavailable
+    assert audio_icon(true,DesktopStatus { muted: 1, level: 70 }) == .Off
+    assert audio_icon(true,DesktopStatus { level: 0 }) == .Quiet
+    assert audio_icon(true,DesktopStatus { level: 49 }) == .Low
+    assert audio_icon(true,DesktopStatus { level: 50 }) == .On
+    assert alerts_icon(false,DesktopStatus { paused: 1 }) == .Hidden
+    assert alerts_icon(true,DesktopStatus {}) == .Unavailable
+    assert alerts_icon(true,DesktopStatus { paused: 1 }) == .Off
+    assert alerts_icon(true,DesktopStatus { paused: 0 }) == .On
 }

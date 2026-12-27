@@ -23,7 +23,9 @@ Edit `~/.config/vein/plugins.json` and wait up to three seconds. See [the plugin
 
 ## Build on Arch Linux
 
-Use Blood 0.0.22, Clang, Xlib, Cairo, Fontconfig, Pango, GTK3, libdbusmenu-gtk3 and a session bus. The dock uses Xlib directly for i3 struts and Cairo/Pango for drawing. The C bridge in `tray.c` connects to GIO and GTK for application icons and menus. The panel uses GTK3 through Blood FFI.
+Use Blood 0.0.22, Clang, Xlib, Cairo, Fontconfig, Pango, GTK3, libdbusmenu-gtk3, libpulse, libpulse-mainloop-glib and a session bus. The dock uses Xlib directly for i3 struts and Cairo/Pango for drawing. The C bridge in `tray.c` connects to GIO and GTK for application icons and menus. The panel uses GTK3 through Blood FFI.
+
+The bar listens for default sink and volume changes through PipeWire’s PulseAudio server and for Dunst pause changes over D-Bus. The C bridge in `status.c` shares the tray’s GLib event loop. Blood maps the latest values to icons. Only clicks, scrolling and the open panel need the desktop control helper.
 
 The personal desktop supplies i3-msg, x-cast and the Python helpers in `~/.config/eww/` for audio, media, network and usage data. Keep those files when switching bars. The Eww daemon and Quickshell are unnecessary.
 
@@ -34,7 +36,7 @@ set -eu
 blood test
 blood check
 blood lint
-clang -Wall -Wextra -Werror -fsyntax-only $(pkg-config --cflags dbusmenu-gtk3-0.4) tray.c
+clang -Wall -Wextra -Werror -fsyntax-only $(pkg-config --cflags dbusmenu-gtk3-0.4 libpulse-mainloop-glib) tray.c status.c
 blood build -o vein
 (cd panel && blood test && blood check && blood lint && blood build -o vein-panel)
 install -d ~/.local/bin ~/.local/share/vein/fonts
