@@ -14,8 +14,8 @@ priv struct Bar {
 
 priv struct State {
     spaces: std.json.Value = .Null
-    audio: str = ""
-    alerts: str = ""
+    audio: Indicator = .Hidden
+    alerts: Indicator = .Hidden
     clock: str = ""
     stats: str = ""
     tray: bool = true
@@ -134,14 +134,8 @@ priv fn render(d: u64, mut b: Bar, s: State) needs { X, Tray, std.mem.Arena } {
         right -= w
         button(c,mut b,right,w,"panel",s.clock,0xffffff,0)
     }
-    if !s.alerts.is_empty() {
-        right -= 100
-        button(c,mut b,right,100,"alerts",s.alerts,0xd0d0d0,0)
-    }
-    if !s.audio.is_empty() {
-        right -= 98
-        button(c,mut b,right,98,"audio",s.audio,0xd0d0d0,0)
-    }
+    right -= indicator(c,mut b,right,"alerts",s.alerts)
+    right -= indicator(c,mut b,right,"audio",s.audio)
     block(c,right-6,BAR_HEIGHT/2-7,1,14,0x414141)
     let left = if s.workspaces { spaces(c,mut b,s.spaces,std.num.max(190,right-315)) } else { 154 }
     let info = "i3 / ${b.name}"

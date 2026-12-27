@@ -59,11 +59,8 @@ priv fn status(mut s: State, helper: str, mut sampler: Sampler)
     let state = std.json.Value.parse(query("python3",[helper.clone(),"bar-state"])) ?? std.json.Value.Null
     let vol = field(state,"volume")
     let alerts = field(state,"notifications")
-    let level = number(vol,"value")
-    s.audio = if !enabled("audio") { "" } else if !flag(vol,"available") { "AUDIO —" }
-        else if flag(vol,"muted") { "AUDIO MUTE" } else { "AUDIO $level%" }
-    s.alerts = if !enabled("alerts") { "" } else if !flag(alerts,"available") { "ALERTS —" }
-        else if flag(alerts,"paused") { "ALERTS OFF" } else { "ALERTS ON" }
+    s.audio = audio_icon(enabled("audio"),vol)
+    s.alerts = alerts_icon(enabled("alerts"),alerts)
 }
 
 priv fn fonts(home: str) needs { X, std.mem.Arena } {

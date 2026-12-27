@@ -1,0 +1,83 @@
+namespace vein
+
+@derive(Copy, Eq)
+priv enum Indicator { Hidden, Unavailable, Off, Quiet, Low, On }
+
+priv fn audio_icon(show: bool, vol: std.json.Value) -> Indicator {
+    if !show { return .Hidden }
+    if !flag(vol,"available") { return .Unavailable }
+    if flag(vol,"muted") { return .Off }
+    let level = number(vol,"value")
+    if level == 0 { .Quiet } else if level < 50 { .Low } else { .On }
+}
+
+priv fn alerts_icon(show: bool, alerts: std.json.Value) -> Indicator {
+    if !show { return .Hidden }
+    if !flag(alerts,"available") { return .Unavailable }
+    if flag(alerts,"paused") { .Off } else { .On }
+}
+
+priv fn speaker(c: u64, x: f64, y: f64, mode: Indicator) needs { X } {
+    X.point(c,x-8.0,y-3.0)
+    X.line(c,x-5.0,y-3.0)
+    X.line(c,x-1.0,y-6.0)
+    X.line(c,x-1.0,y+6.0)
+    X.line(c,x-5.0,y+3.0)
+    X.line(c,x-8.0,y+3.0)
+    X.fill(c)
+    if mode == .Off {
+        X.point(c,x+2.0,y-2.5)
+        X.line(c,x+7.0,y+2.5)
+        X.point(c,x+2.0,y+2.5)
+        X.line(c,x+7.0,y-2.5)
+    } else if mode == .Low || mode == .On {
+        X.point(c,x+1.5,y-3.0)
+        X.curve(c,x+4.5,y-1.5,x+4.5,y+1.5,x+1.5,y+3.0)
+        if mode == .On {
+            X.point(c,x+4.0,y-5.5)
+            X.curve(c,x+9.0,y-2.5,x+9.0,y+2.5,x+4.0,y+5.5)
+        }
+    }
+    X.stroke(c)
+}
+
+priv fn bell(c: u64, x: f64, y: f64, paused: bool) needs { X } {
+    X.point(c,x,y-8.0)
+    X.line(c,x,y-6.0)
+    X.point(c,x-6.0,y+4.0)
+    X.curve(c,x-3.0,y+1.0,x-6.0,y-6.0,x,y-6.0)
+    X.curve(c,x+6.0,y-6.0,x+3.0,y+1.0,x+6.0,y+4.0)
+    X.line(c,x-6.5,y+4.0)
+    X.point(c,x-2.0,y+6.0)
+    X.curve(c,x-1.0,y+8.0,x+1.0,y+8.0,x+2.0,y+6.0)
+    if paused {
+        X.point(c,x-7.0,y+7.0)
+        X.line(c,x+7.0,y-7.0)
+    }
+    X.stroke(c)
+}
+
+priv fn indicator(c: u64, mut b: Bar, right: i32, key: str, mode: Indicator) -> i32 needs { X } {
+    if mode == .Hidden { return 0 }
+    let w = 28i32
+    let t = Target { x: right-w, w, key: key.clone() }
+    if contains(t,b.pointer) { block(c,t.x,1,w,BAR_HEIGHT-1,0x292929) }
+    let x = (right-w/2).to_f64()
+    let y = (BAR_HEIGHT/2).to_f64()
+    ink(c,if mode == .Off { 0xff6577 } else if mode == .Unavailable { 0x919191 } else { 0xe1e1e1 })
+    X.thickness(c,1.6)
+    if key == "audio" { speaker(c,x,y,mode) } else { bell(c,x,y,mode == .Off) }
+    b.hits.push(move t)
+    w
+}
+
+test "icons distinguish hidden, unavailable, muted and zero volume" {
+    assert audio_icon(false,.Null) == .Hidden
+    assert audio_icon(true,.Null) == .Unavailable
+    assert audio_icon(true,std.json.Value.parse(r#"{"available":true,"muted":true,"value":70}"#)?) == .Off
+    assert audio_icon(true,std.json.Value.parse(r#"{"available":true,"value":0}"#)?) == .Quiet
+    assert audio_icon(true,std.json.Value.parse(r#"{"available":true,"value":49}"#)?) == .Low
+    assert audio_icon(true,std.json.Value.parse(r#"{"available":true,"value":50}"#)?) == .On
+    assert alerts_icon(true,std.json.Value.parse(r#"{"available":true,"paused":true}"#)?) == .Off
+    assert alerts_icon(true,std.json.Value.parse(r#"{"available":true,"paused":false}"#)?) == .On
+}

@@ -9,11 +9,13 @@ Vein is the i3/X11 bar for the x-cast desktop. One process owns the 26 px bottom
 | Workspace | Click to focus. Scroll to cycle through this display’s workspaces. |
 | CPU / MEM / LOAD | CPU busy percentage, memory usage and 1-, 5-, 15-minute load averages. |
 | Tray beside power on primary display | Click, middle-click, right-click or scroll, depending on the application. |
-| AUDIO | Click to mute or unmute. Scroll in 5% steps. |
-| ALERTS | Click to pause or resume. Right-click to recall the last notification. |
+| Speaker | Click to mute or unmute. Scroll in 5% steps. Open Menu for the exact volume. |
+| Bell | Click to pause or resume. Right-click to recall the last notification. |
 | Power | Open the x-cast power menu. Super+Shift+Q also opens it. |
 
 The control center includes media playback, volume, notifications, network preferences, Wi-Fi selection, Codex and Claude limits, and a calendar. Scroll for more sections. Click × or toggle the panel again to close it.
+
+A red cross marks muted audio. A slashed red bell means notifications are paused. Dim icons indicate an unavailable service.
 
 ## Customize
 

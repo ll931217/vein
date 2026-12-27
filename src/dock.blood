@@ -35,6 +35,8 @@ priv extern service X {
     fn paint(ctx: u64) = "cairo_paint"
     fn rgb(ctx: u64, r: f64, g: f64, b: f64) = "cairo_set_source_rgb"
     fn rect(ctx: u64, x: f64, y: f64, w: f64, h: f64) = "cairo_rectangle"
+    fn stroke(ctx: u64) = "cairo_stroke"
+    fn thickness(ctx: u64, width: f64) = "cairo_set_line_width"
     fn fill(ctx: u64) = "cairo_fill"
     fn point(ctx: u64, x: f64, y: f64) = "cairo_move_to"
     fn line(ctx: u64, x: f64, y: f64) = "cairo_line_to"
