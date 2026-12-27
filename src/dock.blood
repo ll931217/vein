@@ -1,0 +1,118 @@
+namespace vein
+
+// X11 LP64. A dock must advertise its type and output-specific strut
+// before mapping, so i3 reserves space without ever focusing the window.
+priv extern service X {
+    fn open(name: u64) -> u64 = "XOpenDisplay"
+    fn close(d: u64) -> i32 = "XCloseDisplay"
+    fn root(d: u64) -> u64 = "XDefaultRootWindow"
+    fn screen(d: u64) -> i32 = "XDefaultScreen"
+    fn visual(d: u64, screen: i32) -> u64 = "XDefaultVisual"
+    fn create(d: u64, root: u64, x: i32, y: i32, w: u32, h: u32, border: u32, edge: u64, fill: u64) -> u64 = "XCreateSimpleWindow"
+    fn select(d: u64, win: u64, mask: u64) -> i32 = "XSelectInput"
+    fn name(d: u64, win: u64, title: std.ffi.CStr) -> i32 = "XStoreName"
+    fn atom(d: u64, name: std.ffi.CStr, only: i32) -> u64 = "XInternAtom"
+    fn property(d: u64, win: u64, key: u64, kind: u64, format: i32, mode: i32, @ptr data: [u64], n: i32) -> i32 = "XChangeProperty"
+    fn class_hint(d: u64, win: u64, key: u64, kind: u64, format: i32, mode: i32, @ptr data: [u8], n: i32) -> i32 = "XChangeProperty"
+    fn map_window(d: u64, win: u64) -> i32 = "XMapWindow"
+    fn destroy(d: u64, win: u64) -> i32 = "XDestroyWindow"
+    fn pending(d: u64) -> i32 = "XPending"
+    fn next(d: u64, @ptr mut event: [u8]) -> i32 = "XNextEvent"
+    fn owner(d: u64, selection: u64) -> u64 = "XGetSelectionOwner"
+    fn claim(d: u64, selection: u64, window: u64, time: u64) -> i32 = "XSetSelectionOwner"
+    fn grab(d: u64) -> i32 = "XGrabServer"
+    fn ungrab(d: u64) -> i32 = "XUngrabServer"
+    fn flush(d: u64) -> i32 = "XFlush"
+    fn face(config: u64, file: std.ffi.CStr) -> i32 = "FcConfigAppFontAddFile"
+    fn surface(d: u64, win: u64, visual: u64, w: i32, h: i32) -> u64 = "cairo_xlib_surface_create"
+    fn finish(surface: u64) = "cairo_surface_destroy"
+    fn context(surface: u64) -> u64 = "cairo_create"
+    fn release(ctx: u64) = "cairo_destroy"
+    fn group(ctx: u64) = "cairo_push_group"
+    fn source(ctx: u64) = "cairo_pop_group_to_source"
+    fn paint(ctx: u64) = "cairo_paint"
+    fn rgb(ctx: u64, r: f64, g: f64, b: f64) = "cairo_set_source_rgb"
+    fn rect(ctx: u64, x: f64, y: f64, w: f64, h: f64) = "cairo_rectangle"
+    fn fill(ctx: u64) = "cairo_fill"
+    fn point(ctx: u64, x: f64, y: f64) = "cairo_move_to"
+    fn line(ctx: u64, x: f64, y: f64) = "cairo_line_to"
+    fn curve(ctx: u64, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) = "cairo_curve_to"
+    fn layout(ctx: u64) -> u64 = "pango_cairo_create_layout"
+    fn font(spec: std.ffi.CStr) -> u64 = "pango_font_description_from_string"
+    fn free_font(desc: u64) = "pango_font_description_free"
+    fn set_font(layout: u64, desc: u64) = "pango_layout_set_font_description"
+    fn text(layout: u64, value: std.ffi.CStr, len: i32) = "pango_layout_set_text"
+    fn width(layout: u64, w: i32) = "pango_layout_set_width"
+    fn align(layout: u64, mode: i32) = "pango_layout_set_alignment"
+    fn ellipsis(layout: u64, mode: i32) = "pango_layout_set_ellipsize"
+    fn single(layout: u64, one: i32) = "pango_layout_set_single_paragraph_mode"
+    fn measure(layout: u64, ink: u64, mut logical: Bounds) = "pango_layout_get_pixel_extents"
+    fn show(ctx: u64, layout: u64) = "pango_cairo_show_layout"
+    fn unref(obj: u64) = "g_object_unref"
+}
+
+@repr(C)
+@derive(Copy)
+priv struct Bounds { x: i32 = 0, y: i32 = 0, w: i32 = 0, h: i32 = 0 }
+
+priv fn single_instance(d: u64) -> bool needs { X } {
+    let key = X.atom(d, c"_VEIN_BAR_S0", 0)
+    let _ = X.grab(d)
+    defer { let _ = X.ungrab(d) }
+    if X.owner(d, key) != 0 { return false }
+    let id = X.create(d, X.root(d), 0, 0, 1, 1, 0, 0, 0)
+    let _ = X.claim(d, key, id, 0)
+    X.owner(d, key) == id
+}
+
+priv fn dock(d: u64, x: i32, y: i32, width: i32) -> u64 needs { X } {
+    let win = X.create(d, X.root(d), x, y, width.to_u32(), 36, 0, 0, 0x0a0a0a)
+    let _ = X.name(d, win, c"Vein")
+    let _ = X.class_hint(d, win, 67, 31, 8, 0, [118,101,105,110,0,86,101,105,110,0], 10)
+    let _ = X.property(d, win, X.atom(d, c"_NET_WM_WINDOW_TYPE", 0), 4, 32, 0,
+        [X.atom(d, c"_NET_WM_WINDOW_TYPE_DOCK", 0)], 1)
+    let _ = X.property(d, win, X.atom(d, c"_NET_WM_STRUT_PARTIAL", 0), 6, 32, 0,
+        [0,0,0,36,0,0,0,0,0,0,x.to_u64(),(x+width-1).to_u64()], 12)
+    let _ = X.select(d, win, 32768 + 64 + 32 + 8 + 4)
+    let _ = X.map_window(d, win)
+    win
+}
+
+priv fn ink(c: u64, color: u32) needs { X } {
+    X.rgb(c, (color >> 16).to_f64()/255.0, ((color >> 8) & 255).to_f64()/255.0, (color & 255).to_f64()/255.0)
+}
+
+priv fn block(c: u64, x: i32, y: i32, w: i32, h: i32, color: u32) needs { X } {
+    ink(c, color)
+    X.rect(c,x.to_f64(),y.to_f64(),w.to_f64(),h.to_f64())
+    X.fill(c)
+}
+
+priv fn label(c: u64, x: i32, w: i32, value: str, color: u32, font: std.ffi.CStr) needs { X, std.mem.Arena } {
+    if w <= 0 { return }
+    let data = std.ffi.CStr.from_str(value) ?? return
+    let layout = X.layout(c)
+    defer X.unref(layout)
+    let face = X.font(font)
+    defer X.free_font(face)
+    X.set_font(layout, face)
+    X.width(layout, w * 1024)
+    X.single(layout, 1)
+    X.align(layout, 1)
+    X.ellipsis(layout, 3)
+    X.text(layout, data, -1)
+    let bounds = Bounds {}
+    X.measure(layout, 0, mut bounds)
+    ink(c, color)
+    X.point(c, x.to_f64(), ((37-bounds.h)/2).to_f64())
+    X.show(c, layout)
+}
+
+priv fn mark(c: u64) needs { X } {
+    ink(c, 0xdc1f3a)
+    X.point(c, 23.0, 8.0)
+    X.line(c, 29.0, 17.0)
+    X.curve(c, 36.0, 31.0, 10.0, 31.0, 17.0, 17.0)
+    X.fill(c)
+    block(c, 18, 19, 10, 2, 0x0a0a0a)
+}

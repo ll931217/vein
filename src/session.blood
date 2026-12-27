@@ -1,0 +1,147 @@
+namespace vein
+
+priv fn geometry(raw: str) -> str {
+    let outputs_json = std.json.Value.parse(raw) ?? return ""
+    let key = ""
+    for i in 0..outputs_json.len() {
+        let o = outputs_json.at(i) ?? continue
+        if !flag(o,"active") { continue }
+        key.push(std.json.encode(field(o,"rect")))
+        key.push(string(o,"name"))
+        if flag(o,"primary") { key.push("*") }
+    }
+    key
+}
+
+test "change workspace without remapping docks" {
+    let a = geometry(r#"[{"name":"DP","active":true,"current_workspace":"2","rect":{"width":1080}}]"#)
+    assert !a.is_empty()
+    assert a == geometry(r#"[{"name":"DP","active":true,"current_workspace":"4","rect":{"width":1080}}]"#)
+    assert a != geometry(r#"[{"name":"DP","active":true,"rect":{"width":2560}}]"#)
+}
+
+priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sys.Process } {
+    let x = std.bytes.load_i32_le(event,64)
+    let y = std.bytes.load_i32_le(event,68)
+    if y < 0 || y >= 36 { return }
+    let mouse = std.bytes.load_u32_le(event,84)
+    for t in b.hits {
+        if !contains(t,x) { continue }
+        if t.key == "tray" {
+            tray_click(x-t.x,mouse,std.bytes.load_i32_le(event,72),std.bytes.load_i32_le(event,76))
+        } else if t.key == "audio" {
+            let op = match mouse { 1 => "mute", 4 => "up", 5 => "down", _ => return }
+            let _ = query("python3",[helper.clone(),"volume",op])
+        } else if t.key == "alerts" {
+            let _ = query("python3",[helper.clone(),"notifications",if mouse == 3 { "history" } else if mouse == 1 { "pause" } else { return }])
+        } else if t.key == "panel" || (t.key == "launcher" && mouse == 3) {
+            if mouse == 1 || mouse == 3 { let _ = query("i3-msg",["exec --no-startup-id ~/.local/bin/vein-panel $index"]) }
+        } else if t.key == "power" || t.key == "launcher" {
+            let op = if t.key == "power" { "power" } else { "toggle" }
+            if mouse == 1 { let _ = query("i3-msg",["exec --no-startup-id ~/.local/bin/x-cast $op"]) }
+        } else {
+            let id = if mouse == 1 { std.num.parse_u64(t.key) ?? return }
+                else if (mouse == 4 || mouse == 5) && b.ids.len() > 1 { b.ids[step(b.active,b.ids.len(),mouse==4)] }
+                else { return }
+            let _ = query("i3-msg",["[con_id=$id] focus"])
+        }
+        return
+    }
+}
+
+priv fn status(mut s: State, helper: str, mut sampler: Sampler)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
+    s.stats = std.text.join(plugins(mut sampler),"   /   ")
+    s.tray = enabled("tray")
+    s.power = enabled("power")
+    s.workspaces = enabled("workspaces")
+    s.clock = if enabled("clock") { query("date",["+%a %d %b  %H:%M"]) } else { "" }
+    let state = std.json.Value.parse(query("python3",[helper.clone(),"bar-state"])) ?? std.json.Value.Null
+    let vol = field(state,"volume")
+    let alerts = field(state,"notifications")
+    let level = number(vol,"value")
+    s.audio = if !enabled("audio") { "" } else if !flag(vol,"available") { "AUDIO —" }
+        else if flag(vol,"muted") { "AUDIO MUTE" } else { "AUDIO $level%" }
+    s.alerts = if !enabled("alerts") { "" } else if !flag(alerts,"available") { "ALERTS —" }
+        else if flag(alerts,"paused") { "ALERTS OFF" } else { "ALERTS ON" }
+}
+
+priv fn fonts(home: str) needs { X, std.mem.Arena } {
+    for name in ["anton.ttf","openmono-brand-700.ttf","openmono-kinky-400.ttf"] {
+        let path = std.ffi.CStr.from_str("$home/.local/share/vein/fonts/$name") ?? continue
+        let _ = X.face(0,path)
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, X, Tray } {
+        let d = X.open(0)
+        if d == 0 { std.sys.Stdio.eprintln("Vein requires an X11 display"); return 1 }
+        defer { let _ = X.close(d) }
+        if !single_instance(d) { return 0 }
+        let home = std.sys.Env.var("HOME") ?? return 1
+        provide { std.mem.Arena } { fonts(home) }
+        let helper = "$home/.config/eww/control.py"
+        let current = X.atom(d,c"_NET_CURRENT_DESKTOP",0)
+        let desktops = X.atom(d,c"_NET_DESKTOP_NAMES",0)
+        let _ = X.select(d,X.root(d),4194304)
+        let bars: Vec<Bar> = []
+        let state = State {}
+        let sampler = Sampler {}
+        let layout = ""
+        let next = 0u64
+        let started = std.sys.Clock.now()
+        let bytes = Vec.zeroed_u8(192)
+        loop {
+            let redraw = tray_update()
+            let refresh = false
+            while X.pending(d) > 0 {
+                let _ = X.next(d,mut bytes.items.slice_mut(0,192))
+                let event = bytes.view_of()
+                let kind = std.bytes.load_u32_le(event,0)
+                let window = std.bytes.load_u64_le(event,32)
+                if kind == 28 {
+                    let atom = std.bytes.load_u64_le(event,40)
+                    if atom == current || atom == desktops { refresh = true }
+                    continue
+                }
+                for i in 0..bars.len() {
+                    if bars[i].win != window { continue }
+                    if kind == 5 {
+                        click(bars[i],i,event,helper)
+                        next = 0
+                    }
+                    if kind == 6 { bars[i].pointer = std.bytes.load_i32_le(event,64) }
+                    if kind == 8 { bars[i].pointer = -1 }
+                    redraw = true
+                }
+            }
+            let now = std.sys.Clock.now()
+            if now >= next {
+                let raw = query("i3-msg",["-t","get_outputs"])
+                let key = geometry(raw)
+                if !key.is_empty() && key != layout {
+                    outputs(d,mut bars,raw)
+                    layout = move key
+                }
+                if bars.is_empty() && now-started > 5_000_000_000 { std.sys.Stdio.eprintln("Vein could not find an active i3 output"); return 1 }
+                status(mut state,helper,mut sampler)
+                next = now + 3_000_000_000
+                refresh = true
+            }
+            if refresh {
+                if (try std.json.Value.parse(query("i3-msg",["-t","get_workspaces"]))) is .Ok(value) {
+                    state.spaces = move value
+                }
+                redraw = true
+            }
+            if redraw {
+                provide { std.mem.Arena } {
+                    for b in mut bars { render(d,mut b,state) }
+                }
+                let _ = X.flush(d)
+            }
+            std.sys.Clock.sleep(std.time.millis(32))
+        }
+    }
+}

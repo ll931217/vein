@@ -1,0 +1,175 @@
+namespace vein
+
+priv struct Target { x: i32, w: i32, key: str }
+priv struct Bar {
+    win: u64
+    name: str
+    width: i32
+    primary: bool
+    pointer: i32 = -1
+    hits: Vec<Target> = []
+    ids: Vec<u64> = []
+    active: u64 = 0
+}
+
+priv struct State {
+    spaces: std.json.Value = .Null
+    audio: str = ""
+    alerts: str = ""
+    clock: str = ""
+    stats: str = ""
+    tray: bool = true
+    power: bool = true
+    workspaces: bool = true
+}
+
+priv fn query(program: str, move args: Vec<str>) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    cmd.args = move args
+    cmd.timeout_ns = 700_000_000
+    let result = std.sys.Process.run_status(cmd) ?? return ""
+    if result.status == .Code(0) { result.stdout.trim() } else { "" }
+}
+
+priv fn field(v: std.json.Value, key: str) -> std.json.Value { v.get(key) ?? .Null }
+priv fn flag(v: std.json.Value, key: str) -> bool { field(v,key).as_bool() ?? false }
+priv fn number(v: std.json.Value, key: str) -> u64 { field(v,key).as_u64() ?? 0 }
+priv fn string(v: std.json.Value, key: str) -> str { field(v,key).as_str() ?? "" }
+
+priv fn outputs(d: u64, mut bars: Vec<Bar>, raw: str) needs { X } {
+    let values = std.json.Value.parse(raw) ?? return
+    let fresh: Vec<Bar> = []
+    let primary = false
+    for i in 0..values.len() {
+        let item = values.at(i) ?? continue
+        if !flag(item,"active") { continue }
+        let r = field(item,"rect")
+        let w = number(r,"width")
+        let h = number(r,"height")
+        let x = number(r,"x")
+        let y = number(r,"y")
+        if w < 1 || h < 36 || w+x > 65535 || h+y > 65535 { continue }
+        let win = dock(d,x.to_i32(),(y+h-36).to_i32(),w.to_i32())
+        primary = primary || flag(item,"primary")
+        fresh.push(Bar { win, name: string(item,"name"), width: w.to_i32(), primary: flag(item,"primary") })
+    }
+    if fresh.is_empty() { return }
+    if !primary { fresh[0].primary = true }
+    for b in bars { let _ = X.destroy(d,b.win) }
+    bars = move fresh
+}
+
+priv fn contains(t: Target, x: i32) -> bool { x >= t.x && x < t.x+t.w }
+
+priv fn button(c: u64, mut b: Bar, x: i32, w: i32, key: str, value: str, color: u32, bg: u32)
+    needs { X, std.mem.Arena } {
+    let t = Target { x, w, key: key.clone() }
+    if contains(t,b.pointer) {
+        block(c,x,1,w,35,if bg == 0xff465a { 0xff7182 } else { 0x292929 })
+    } else if bg != 0 { block(c,x,1,w,35,bg) }
+    label(c,x+2,w-4,value,color,c"OpenMono,JetBrains Mono Bold 13px")
+    b.hits.push(move t)
+}
+
+priv fn spaces(c: u64, mut b: Bar, values: std.json.Value, end: i32) -> i32 needs { X, std.mem.Arena } {
+    b.ids.clear()
+    b.active = 0
+    let x = 154i32
+    let entries: Vec<std.json.Value> = []
+    for i in 0..values.len() {
+        let ws = values.at(i) ?? continue
+        if string(ws,"output") == b.name && number(ws,"id") > 0 { entries.push(move ws) }
+    }
+    if entries.is_empty() { return x }
+    let cap = std.num.max(1,(end-x)/entries.len().to_i32())
+    for ws in entries {
+        let id = number(ws,"id")
+        let name = string(ws,"name")
+        let w = std.num.min(cap,std.num.clamp(name.len().to_i32()*8+18,36,170))
+        let active = flag(ws,"focused")
+        let visible = flag(ws,"visible")
+        let urgent = flag(ws,"urgent")
+        if visible { b.active = b.ids.len() }
+        b.ids.push(id)
+        button(c,mut b,x,w,"$id",name,if active { 0x0a0a0a } else { 0xffffff },
+            if active { 0xff465a } else if urgent { 0x901127 } else if visible { 0x222222 } else { 0 })
+        if visible && !active { block(c,x,33,w,3,0xdc1f3a) }
+        if urgent { block(c,x+3,4,4,4,0xffffff) }
+        x += w
+    }
+    x
+}
+
+priv fn render(d: u64, mut b: Bar, s: State) needs { X, Tray, std.mem.Arena } {
+    let surface = X.surface(d,b.win,X.visual(d,X.screen(d)),b.width,36)
+    defer X.finish(surface)
+    let c = X.context(surface)
+    defer X.release(c)
+    X.group(c)
+    block(c,0,0,b.width,36,0x0a0a0a)
+    block(c,0,0,b.width,1,0x303030)
+    b.hits.clear()
+    button(c,mut b,0,88,"launcher","",0xffffff,0)
+    mark(c)
+    label(c,35,42,"VEIN",0xffffff,c"Anton,DejaVu Sans 20px")
+    block(c,0,0,88,2,0xdc1f3a)
+    button(c,mut b,88,60,"panel","MENU",0xd0d0d0,0)
+    block(c,148,10,1,16,0x414141)
+    let right = b.width-8
+    let compact = b.width < 1300
+    if s.power {
+        right -= 42
+        button(c,mut b,right,42,"power","⏻",0xff6577,0)
+    }
+    if !s.clock.is_empty() {
+        let w = if compact { 158i32 } else { 182i32 }
+        right -= w
+        button(c,mut b,right,w,"panel",s.clock,0xffffff,0)
+    }
+    if !s.alerts.is_empty() {
+        right -= 100
+        button(c,mut b,right,100,"alerts",s.alerts,0xd0d0d0,0)
+    }
+    if !s.audio.is_empty() {
+        right -= 98
+        button(c,mut b,right,98,"audio",s.audio,0xd0d0d0,0)
+    }
+    if b.primary && s.tray {
+        let width = tray_width()
+        if width > 0 {
+            right -= width+8
+            tray_draw(c,right)
+            b.hits.push(Target { x: right, w: width, key: "tray" })
+        }
+    }
+    block(c,right-6,10,1,16,0x414141)
+    let left = if s.workspaces { spaces(c,mut b,s.spaces,std.num.max(190,right-315)) } else { 154 }
+    let info = "i3 / ${b.name}"
+    let gap = right-left-24
+    let show_output = gap >= 407 || s.stats.is_empty()
+    let center = if s.stats.is_empty() { info.clone() } else if show_output { "$info    ${s.stats}" } else { s.stats.clone() }
+    let width = std.num.min(gap,center.len().to_i32()*8+16)
+    let start = std.num.clamp((b.width-width)/2,left+12,right-12-width)
+    if width > 0 {
+        block(c,start-6,16,5,5,0xdc1f3a)
+        label(c,start,width,center,0xe1e1e1,if compact { c"OpenMono Kinky,monospace 12px" } else { c"OpenMono Kinky,monospace 13px" })
+    }
+    X.source(c)
+    X.paint(c)
+}
+
+priv fn step(active: u64, n: u64, up: bool) -> u64 {
+    if n == 0 { return 0 }
+    (active + (if up { n-1 } else { 1 })) % n
+}
+
+test "workspace scrolling wraps on this output" {
+    assert step(0,3,true) == 2
+    assert step(2,3,false) == 0
+    assert step(0,0,true) == 0
+}
+
+test "adjacent buttons never share a pixel" {
+    let t = Target { x: 20, w: 40, key: "panel" }
+    assert contains(t,20) && contains(t,59) && !contains(t,60) && !contains(t,19)
+}
