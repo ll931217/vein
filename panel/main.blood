@@ -47,13 +47,14 @@ priv fn acquire(window: u64, name: str) -> Option<Owner> needs { Gtk } {
     .Some(Owner { display, atom, xid })
 }
 
-pub struct Scripts { pub control: str, pub network: str, pub usage: str }
+pub struct Scripts { pub control: str, pub devices: str, pub network: str, pub usage: str }
 
 priv fn command(scripts: Scripts, source: str) -> std.sys.Command {
     let cmd = std.sys.command("python3")
     let code = match source {
         "control" => scripts.control.clone(),
         "network" => scripts.network.clone(),
+        "devices" => scripts.devices.clone(),
         "usage" => scripts.usage.clone(),
         _ => "raise SystemExit(2)"
     }
@@ -94,6 +95,12 @@ priv fn action(mut ui: Controls, now: u64) -> str needs { Gtk } {
     if clicked(ui.next) { return "control music next" }
     if clicked(ui.alerts) { return "control notifications pause" }
     if clicked(ui.history) { return "control notifications history" }
+    for item in ui.shortcuts {
+        if clicked(item.widget) { return "devices ${item.key}" }
+    }
+    for item in ui.actions {
+        if clicked(item.widget) { return "devices ${item.key}" }
+    }
     if ui.automatic != 0 && clicked(ui.automatic) { return "network reset" }
     if ui.wifi != 0 && clicked(ui.wifi) { return "network wifi" }
     for choice in ui.choices {
@@ -107,6 +114,7 @@ priv struct Panel {
     owner: Owner
     controls: Controls
     next_desktop: u64 = 0
+    next_devices: u64 = 0
     next_network: u64 = 0
     next_usage: u64 = 0
 }
@@ -119,6 +127,10 @@ priv fn tick(mut app: Panel) -> bool needs { Gtk, std.sys.Clock, std.sys.Process
     if !args.is_empty() {
         run_action(app.scripts, args)
         if args.starts_with("network") { app.next_network = now + 1_000_000_000 }
+        else if args.starts_with("devices") {
+            if args == "devices power" || args == "devices notifications" { return false }
+            app.next_devices = now + 500_000_000
+        }
         else { app.next_desktop = now + 200_000_000 }
     }
     true
@@ -156,6 +168,12 @@ priv fn loop_panel(mut app: Panel) needs { Gtk, std.sys.Clock, std.sys.Process }
             app.next_desktop = now + 2_000_000_000
             let data = read_state(mut app, "control") ?? return
             desktop(mut app.controls, std.json.Value.parse(data) ?? .Null)
+        }
+        if Gtk.expanded(app.controls.advanced) == 0 { app.next_devices = 0 }
+        else if now >= app.next_devices {
+            app.next_devices = now + 12_000_000_000
+            let data = read_state(mut app, "devices") ?? return
+            hardware(mut app.controls, data)
         }
         if now >= app.next_network {
             app.next_network = now + 10_000_000_000

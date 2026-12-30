@@ -48,6 +48,8 @@ pub extern service Gtk {
     fn button_text(button: u64, label: std.ffi.CStr) = "gtk_button_set_label"
     fn scroll(h: u64, v: u64) -> u64 = "gtk_scrolled_window_new"
     fn policy(widget: u64, horiz: i32, vert: i32) = "gtk_scrolled_window_set_policy"
+    fn expander(name: std.ffi.CStr) -> u64 = "gtk_expander_new"
+    fn expanded(widget: u64) -> i32 = "gtk_expander_get_expanded"
     fn calendar() -> u64 = "gtk_calendar_new"
     fn scale(direction: i32, low: f64, high: f64, step: f64) -> u64 = "gtk_scale_new_with_range"
     fn draw_number(scale: u64, visible: i32) = "gtk_scale_set_draw_value"

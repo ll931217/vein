@@ -32,6 +32,8 @@ priv fn replace_body(mut section: Section, raw: str) -> bool needs { Gtk } {
     true
 }
 
+priv struct Shortcut { widget: u64, key: str }
+
 priv struct Controls {
     close: u64
     clock: u64
@@ -44,7 +46,10 @@ priv struct Controls {
     mute: u64
     slider: u64
     percent: u64
-    brightness: u64
+    advanced: u64
+    devices: Section
+    shortcuts: Vec<Shortcut>
+    actions: Vec<Shortcut> = []
     alerts: u64
     history: u64
     network: Section
@@ -93,16 +98,58 @@ priv fn build(window: u64) -> Controls needs { Gtk } {
     Gtk.pack(volume, slider, 1, 1, 0)
     let percent = Gtk.label(c"—")
     Gtk.add(volume, percent)
-    let brightness = label(body, "", c"detail")
     let notifications = row(body)
     let alerts = button(notifications, c"Pause alerts")
-    let history = button(notifications, c"Last notification")
+    let history = button(notifications, c"Recall")
+    let shortcuts: Vec<Shortcut> = [
+        Shortcut { widget: button(notifications, c"Inbox"), key: "notifications" },
+        Shortcut { widget: button(notifications, c"Power"), key: "power" }
+    ]
+    let profiles = Gtk.expander(c"Desktop profiles")
+    Gtk.add(body, profiles)
+    let menu = Gtk.box_new(1, 6)
+    Gtk.add(profiles, menu)
+    let first = row(menu)
+    let second = row(menu)
+    shortcuts.push(Shortcut { widget: button(first, c"Development"), key: "development" })
+    shortcuts.push(Shortcut { widget: button(first, c"Gaming"), key: "gaming" })
+    shortcuts.push(Shortcut { widget: button(second, c"Focus"), key: "focus" })
+    shortcuts.push(Shortcut { widget: button(second, c"Presentation"), key: "presentation" })
+    let advanced = Gtk.expander(c"Audio devices, apps, Bluetooth & displays")
+    Gtk.add(body, advanced)
+    let host = Gtk.box_new(1, 6)
+    Gtk.add(advanced, host)
+    let devices = Section { parent: host }
+    let _ = replace_body(mut devices, "loading")
+    let _ = label(devices.content, "Reading devices…", c"detail")
     let network = section(body, "NETWORK")
     let limits = section(body, "USAGE LIMITS")
     Gtk.add(body, Gtk.separator(0))
     Gtk.add(body, Gtk.calendar())
     Controls { close, clock, date, title, artist, previous, play, next, mute, slider, percent,
-        brightness, alerts, history, network, limits }
+        advanced, devices, shortcuts, alerts, history, network, limits }
+}
+
+priv fn hardware(mut ui: Controls, raw: str) needs { Gtk } {
+    if !replace_body(mut ui.devices, raw) { return }
+    ui.actions.clear()
+    let box = ui.devices.content
+    let items = std.json.Value.parse(raw) ?? std.json.Value.Null
+    if items.len() == 0 { let _ = label(box, "No devices available", c"detail") }
+    for i in 0..items.len() {
+        let item = items.at(i) ?? continue
+        let line = row(box)
+        let _ = label(line, text(item,"title"), c"detail")
+        let buttons = field(item, "buttons")
+        for j in 0..buttons.len() {
+            let entry = buttons.at(j) ?? continue
+            provide { std.mem.Arena } {
+                let name = std.ffi.CStr.from_str(text(entry,"label")) ?? continue
+                ui.actions.push(Shortcut { widget: button(line,name), key: text(entry,"id") })
+            }
+        }
+    }
+    Gtk.show(box)
 }
 
 priv fn desktop(mut ui: Controls, data: std.json.Value) needs { Gtk } {
@@ -124,7 +171,6 @@ priv fn desktop(mut ui: Controls, data: std.json.Value) needs { Gtk } {
         Gtk.set_value(ui.slider, ui.level.to_f64())
         update(ui.percent, if ok { "$n%" } else { "N/A" })
     }
-    update(ui.brightness, text(data, "brightness"))
     let notes = field(data, "notifications")
     enable(ui.alerts, flag(notes, "available"))
     enable(ui.history, flag(notes, "available"))

@@ -90,6 +90,7 @@ test "service events redraw only when visible icons change" {
 priv fn open_panel(args: Vec<str>) -> u8 needs { X, panel.Gtk, std.sys.Process, std.sys.Clock } {
     panel.run(args, panel.Scripts {
         control: X.helper(c"control").to_str() ?? return 1
+        devices: X.helper(c"devices").to_str() ?? return 1
         network: X.helper(c"network").to_str() ?? return 1
         usage: X.helper(c"usage").to_str() ?? return 1
     })
