@@ -1,0 +1,31 @@
+namespace vein
+
+// Keep the numeric shortcut legible when crowded. Named i3 workspaces
+// remain unchanged unless the desktop service supplies their exact key.
+priv fn caption(key: str, name: str, app: str, cap: i32) -> str {
+    if cap < 50 { return key.clone() }
+    let icon = match app {
+        "steam" | "Steam" => "",
+        "Helium" | "Chromium" | "Google-chrome" => "",
+        "firefox" | "Firefox" => "",
+        "st-256color" | "Alacritty" | "kitty" => "",
+        "com.t3tools.T3Code" | "Code" => "",
+        "Chatgpt" | "discord" => "",
+        "Spotify" => "",
+        "" => "",
+        _ => "□"
+    }
+    let short = if icon.is_empty() { key.clone() } else { "$key $icon" }
+    let title = if name.is_empty() { short.clone() } else { "$short $name" }
+    if reading_width(title) > cap { return short }
+    let detail = if app == "com.t3tools.T3Code" { "T3" } else { app.clone() }
+    let full = "$title · $detail"
+    if detail.is_empty() || detail == name || reading_width(full) > std.num.min(224,cap) { title } else { full }
+}
+
+test "workspace labels preserve shortcuts and respect constrained space" {
+    assert caption("1","Development","Code",240) == "1  Development · Code"
+    assert caption("1","Development","Code",28) == "1"
+    assert caption("2: web","","",80) == "2: web"
+    assert caption("3","Terminal","",140) == "3 Terminal"
+}

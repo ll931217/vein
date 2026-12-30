@@ -1,5 +1,6 @@
 // Both subscriptions dispatch on the tray's GLib thread. No worker thread
 // touches Blood state. Only snapshots of the last reported values cross FFI.
+#include <X11/XKBlib.h>
 #include <gio/gio.h>
 #include <pulse/glib-mainloop.h>
 #include <pulse/pulseaudio.h>
@@ -139,4 +140,17 @@ void vein_status_start(void) {
 
 DesktopStatus vein_status_snapshot(void) {
     return latest;
+}
+
+// Subscribe to modifier changes without grabbing shortcuts or reading keycodes.
+int vein_status_modifiers(Display *display) {
+    int opcode, base, error, major = XkbMajorVersion, minor = XkbMinorVersion;
+    if (!XkbQueryExtension(display, &opcode, &base, &error, &major, &minor)) return 0;
+    return XkbSelectEventDetails(display, XkbUseCoreKbd, XkbStateNotify,
+                                XkbModifierStateMask, XkbModifierStateMask) ? base : 0;
+}
+
+int vein_status_super(const XkbEvent *event) {
+    if (event->any.xkb_type != XkbStateNotify) return -1;
+    return !!(event->state.mods & Mod4Mask);
 }

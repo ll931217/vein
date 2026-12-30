@@ -14,6 +14,9 @@ priv struct Bar {
 
 priv struct State {
     spaces: std.json.Value = .Null
+    names: std.json.Value = .Null
+    apps: std.json.Value = .Null
+    reveal: bool = false
     audio: Indicator = .Hidden
     alerts: Indicator = .Hidden
     unread: str = ""
@@ -137,21 +140,32 @@ priv fn readings(c: u64, left: i32, right: i32, output: str, stats: Vec<Reading>
     }
 }
 
-priv fn spaces(c: u64, mut b: Bar, values: std.json.Value, end: i32) -> i32 needs { X, std.mem.Arena } {
+priv fn spaces(c: u64, mut b: Bar, state: State, end: i32) -> i32 needs { X, std.mem.Arena } {
     b.ids.clear()
     b.active = 0
     let x = WORKSPACE_START
     let entries: Vec<std.json.Value> = []
-    for i in 0..values.len() {
-        let ws = values.at(i) ?? continue
+    let occupied: Vec<u64> = []
+    let focused = false
+    for i in 0..state.spaces.len() {
+        let ws = state.spaces.at(i) ?? continue
+        occupied.push(number(ws,"num"))
+        if string(ws,"output") == b.name && flag(ws,"focused") { focused = true }
         if string(ws,"output") == b.name && number(ws,"id") > 0 { entries.push(move ws) }
     }
     if entries.is_empty() { return x }
-    let cap = std.num.max(1,(end-x)/entries.len().to_i32())
+    let empty: Vec<u64> = []
+    if focused && state.reveal {
+        for n in 1..=10 {
+            if !occupied.contains(n) && !string(state.names,"$n").is_empty() { empty.push(n) }
+        }
+    }
+    let cap = std.num.max(1,(end-x)/(entries.len()+empty.len()).to_i32())
     for ws in entries {
         let id = number(ws,"id")
-        let name = string(ws,"name")
-        let w = std.num.min(cap,std.num.clamp(name.len().to_i32()*8+12,28,170))
+        let key = string(ws,"name")
+        let name = caption(key,string(state.names,key),string(state.apps,key),cap)
+        let w = std.num.min(cap,std.num.clamp(reading_width(name),28,224))
         let active = flag(ws,"focused")
         let visible = flag(ws,"visible")
         let urgent = flag(ws,"urgent")
@@ -161,6 +175,12 @@ priv fn spaces(c: u64, mut b: Bar, values: std.json.Value, end: i32) -> i32 need
             if active { 0xff465a } else if urgent { 0x901127 } else if visible { 0x222222 } else { 0 })
         if visible && !active { block(c,x,BAR_HEIGHT-2,w,2,0xdc1f3a) }
         if urgent { block(c,x+3,4,4,4,0xffffff) }
+        x += w
+    }
+    for n in empty {
+        let name = caption("$n",string(state.names,"$n"),"",cap)
+        let w = std.num.min(cap,std.num.max(28,reading_width(name)))
+        button(c,mut b,x,w,"new:$n",name,0xaaaaaa,0)
         x += w
     }
     x
@@ -213,7 +233,7 @@ priv fn render(d: u64, mut b: Bar, s: State) needs { X, Tray, std.mem.Arena } {
         right -= indicator(c,mut b,right,"audio",s.audio)
     }
     if !s.stats.is_empty() { right = separate(c,right,b.width) }
-    let left = if s.workspaces { spaces(c,mut b,s.spaces,std.num.max(WORKSPACE_START+28,right-340)) } else { WORKSPACE_START }
+    let left = if s.workspaces { spaces(c,mut b,s,std.num.max(WORKSPACE_START+28,right-340)) } else { WORKSPACE_START }
     readings(c,left,right,b.name,s.stats)
     X.source(c)
     X.paint(c)

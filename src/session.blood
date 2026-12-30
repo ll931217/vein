@@ -37,6 +37,9 @@ priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sy
         } else if t.key == "audio" {
             let op = match mouse { 1 => "mute", 4 => "up", 5 => "down", _ => return }
             let _ = query("python3",["-I","-c",helper.clone(),"volume",op])
+        } else if t.key.starts_with("new:") {
+            let n = std.num.parse_u64(t.key[4..t.key.len()]) ?? return
+            if mouse == 1 { let _ = query("i3-msg",["workspace number $n"]) }
         } else if t.key == "inbox" {
             if mouse == 1 { let _ = query("i3-msg",["exec --no-startup-id ~/.local/bin/desktop-shell notifications"]) }
         } else if t.key == "alerts" {
@@ -142,6 +145,7 @@ pub fn main() -> u8 {
         Monitor.start()
         let show_audio = false
         let show_alerts = false
+        let modifiers = X.modifiers(d).to_u32()
         let current = X.atom(d,c"_NET_CURRENT_DESKTOP",0)
         let desktops = X.atom(d,c"_NET_DESKTOP_NAMES",0)
         let _ = X.select(d,X.root(d),4194304)
@@ -160,6 +164,14 @@ pub fn main() -> u8 {
                 let event = bytes.view_of()
                 let kind = std.bytes.load_u32_le(event,0)
                 let window = std.bytes.load_u64_le(event,32)
+                if modifiers != 0 && kind == modifiers {
+                    let held = X.super_state(event)
+                    if held >= 0 && state.reveal != (held == 1) {
+                        state.reveal = held == 1
+                        redraw = true
+                    }
+                    continue
+                }
                 if kind == 28 {
                     let atom = std.bytes.load_u64_le(event,40)
                     if atom == current || atom == desktops { refresh = true }
@@ -193,6 +205,10 @@ pub fn main() -> u8 {
             }
             if sync_icons(mut state,Monitor.snapshot(),show_audio,show_alerts) { redraw = true }
             if refresh {
+                if state.workspaces {
+                    state.names = std.json.Value.parse(desktop_file("workspaces.json")) ?? .Null
+                    state.apps = std.json.Value.parse(desktop_file("apps.json")) ?? .Null
+                }
                 if (try std.json.Value.parse(query("i3-msg",["-t","get_workspaces"]))) is .Ok(value) {
                     state.spaces = move value
                 }

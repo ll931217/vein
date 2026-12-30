@@ -5,6 +5,8 @@ priv const BAR_HEIGHT: i32 = 26
 // X11 LP64. A dock must advertise its type and output-specific strut
 // before mapping, so i3 reserves space without ever focusing the window.
 priv extern service X {
+    fn modifiers(d: u64) -> i32 = "vein_status_modifiers"
+    fn super_state(@ptr event: [u8]) -> i32 = "vein_status_super"
     fn open(name: u64) -> u64 = "XOpenDisplay"
     fn close(d: u64) -> i32 = "XCloseDisplay"
     fn root(d: u64) -> u64 = "XDefaultRootWindow"
