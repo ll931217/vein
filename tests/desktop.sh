@@ -6,10 +6,11 @@ export HOME
 HOME=$(mktemp -d)
 export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
 export XDG_RUNTIME_DIR="$HOME/runtime" NO_AT_BRIDGE=1
-mkdir -m700 "$XDG_RUNTIME_DIR"
+mkdir -m700 "$XDG_RUNTIME_DIR" "$XDG_RUNTIME_DIR/desktop-shell"
+profile="$XDG_RUNTIME_DIR/desktop-shell/profile"
 unset I3SOCK
 # Called indirectly by the EXIT trap on Ubuntu ShellCheck 0.9.
-# shellcheck disable=SC2317
+# shellcheck disable=SC2317,SC2329
 cleanup() {
     if [[ -n ${bar:-} ]]; then kill "$bar" 2>/dev/null || true; fi
     if [[ -n ${wm:-} ]]; then kill "$wm" 2>/dev/null || true; fi
@@ -32,6 +33,19 @@ done
 bar=$!
 timeout 8 xdotool search --sync --onlyvisible --name '^Vein$' >/dev/null
 timeout 5 "$bin/vein"
+# Hidden profiles must relinquish struts without exiting or losing the selection.
+for mode in gaming presentation; do
+    echo "$mode" > "$profile"
+    for _ in {1..45}; do
+        if ! xdotool search --onlyvisible --name '^Vein$' >/dev/null; then break; fi
+        sleep .1
+    done
+    if xdotool search --onlyvisible --name '^Vein$' >/dev/null; then exit 1; fi
+    kill -0 "$bar"
+    echo focus > "$profile"
+    timeout 5 xdotool search --sync --onlyvisible --name '^Vein$' >/dev/null
+done
+rm "$profile"
 # Verify Menu can launch the same executable, including from an arbitrary cwd.
 xdotool mousemove 100 1010 click 1
 timeout 8 xdotool search --sync --onlyvisible --name '^Vein Control Center$' >/dev/null

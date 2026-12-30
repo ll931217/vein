@@ -77,11 +77,11 @@ test "show a bounded badge only for positive unread counts" {
     assert badge("12\n") == "12" && badge("100") == "99+"
 }
 
-priv fn status(mut s: State, mut sampler: Sampler)
+priv fn status(mut s: State, mut sampler: Sampler, minimal: bool)
     needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
-    s.stats = plugins(mut sampler)
-    s.tray = enabled("tray")
-    s.power = enabled("power") && has_launcher()
+    if minimal { s.stats.clear() } else { s.stats = plugins(mut sampler) }
+    s.tray = !minimal && enabled("tray")
+    s.power = !minimal && enabled("power") && has_launcher()
     s.workspaces = enabled("workspaces")
     s.clock = if enabled("clock") { query("date",["+%a %d %b  %H:%M"]) } else { "" }
 }
@@ -153,6 +153,7 @@ pub fn main() -> u8 {
         let state = State {}
         let sampler = Sampler {}
         let layout = ""
+        let hidden = false
         let next = 0u64
         let started = std.sys.Clock.now()
         let bytes = Vec.zeroed_u8(192)
@@ -188,7 +189,29 @@ pub fn main() -> u8 {
                 }
             }
             let now = std.sys.Clock.now()
-            if now >= next {
+            let changes = Monitor.changes()
+            let sample = now >= next || (changes & 1) != 0
+            if sample {
+                next = now + 3_000_000_000
+                let profile = desktop_file("profile").trim()
+                hidden = profile == "gaming" || profile == "presentation"
+                if hidden {
+                    if !bars.is_empty() {
+                        for b in bars { let _ = X.destroy(d,b.win) }
+                        bars.clear()
+                        layout = ""
+                        let _ = X.flush(d)
+                    }
+                    started = now
+                } else {
+                    status(mut state,mut sampler,profile == "focus")
+                }
+            }
+            if hidden {
+                std.sys.Clock.sleep(std.time.millis(64))
+                continue
+            }
+            if sample {
                 let raw = query("i3-msg",["-t","get_outputs"])
                 let key = geometry(raw)
                 if !key.is_empty() && key != layout {
@@ -196,19 +219,20 @@ pub fn main() -> u8 {
                     layout = move key
                 }
                 if bars.is_empty() && now-started > 5_000_000_000 { std.sys.Stdio.eprintln("Vein could not find an active i3 output"); return 1 }
-                status(mut state,mut sampler)
                 show_audio = enabled("audio")
                 show_alerts = enabled("alerts")
-                state.unread = if show_alerts { badge(desktop_file("unread")) } else { "" }
-                next = now + 3_000_000_000
                 refresh = true
             }
             if sync_icons(mut state,Monitor.snapshot(),show_audio,show_alerts) { redraw = true }
-            if refresh {
+            if refresh || (changes & 2) != 0 {
+                state.unread = if show_alerts { badge(desktop_file("unread")) } else { "" }
                 if state.workspaces {
                     state.names = std.json.Value.parse(desktop_file("workspaces.json")) ?? .Null
                     state.apps = std.json.Value.parse(desktop_file("apps.json")) ?? .Null
                 }
+                redraw = true
+            }
+            if refresh {
                 if (try std.json.Value.parse(query("i3-msg",["-t","get_workspaces"]))) is .Ok(value) {
                     state.spaces = move value
                 }

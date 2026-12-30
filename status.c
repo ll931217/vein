@@ -129,7 +129,31 @@ static void proxy_ready(GObject *source, GAsyncResult *result, gpointer data) {
     read_pause(proxy);
 }
 
+// Coalesce atomic file replacement events on the existing GLib loop.
+static unsigned desktop_changes;
+
+static void desktop_changed(GFileMonitor *watch, GFile *file, GFile *other,
+                            GFileMonitorEvent event_type, gpointer data) {
+    (void)watch;
+    (void)event_type;
+    (void)data;
+    g_autofree char *name = g_file_get_basename(other ? other : file);
+    if (!g_strcmp0(name, "profile")) desktop_changes |= 1;
+    if (!g_strcmp0(name, "apps.json") || !g_strcmp0(name, "workspaces.json") ||
+        !g_strcmp0(name, "unread")) desktop_changes |= 2;
+}
+
+unsigned vein_status_changes(void) {
+    unsigned changes = desktop_changes;
+    desktop_changes = 0;
+    return changes;
+}
+
 void vein_status_start(void) {
+    g_autofree char *path = g_build_filename(g_get_user_runtime_dir(), "desktop-shell", NULL);
+    g_autoptr(GFile) dir = g_file_new_for_path(path);
+    GFileMonitor *watch = g_file_monitor_directory(dir, G_FILE_MONITOR_WATCH_MOVES, NULL, NULL);
+    if (watch) g_signal_connect(watch, "changed", G_CALLBACK(desktop_changed), NULL);
     loop = pa_glib_mainloop_new(NULL);
     if (loop) connect_audio(NULL);
     g_dbus_proxy_new_for_bus(G_BUS_TYPE_SESSION,

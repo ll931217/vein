@@ -79,6 +79,12 @@ The panel screenshots use sample media, network and usage data and predate the e
 
 Edit `~/.config/vein/plugins.json` and wait up to three seconds. See [the plugin guide](PLUGINS.md) for executable plugins and module switches.
 
+## Desktop shell state
+
+Vein follows optional files under `$XDG_RUNTIME_DIR/desktop-shell`. The maps `workspaces.json` and `apps.json` associate workspace numbers with display names and focused application classes. Hold Super to show empty slots from 1 to 10 on the focused display. The bar keeps i3’s workspace identities and output assignments. Install a Nerd Font for application glyphs.
+
+The `profile` file selects the bar layout. Gaming and presentation release dock space and suspend sampling. Focus keeps the workspace strip, clock and service icons while hiding the tray, power and resource readings. Development or a missing file restores your configured modules.
+
 ## Desktop integrations
 
 - Audio uses PulseAudio or PipeWire’s PulseAudio server. Install `wpctl` or `pactl` for controls, Dunst for notifications and `playerctl` for media.

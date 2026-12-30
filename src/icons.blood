@@ -13,6 +13,7 @@ priv struct DesktopStatus {
 
 priv extern service Monitor {
     fn start() = "vein_status_start"
+    fn changes() -> u32 = "vein_status_changes"
     fn snapshot() -> DesktopStatus = "vein_status_snapshot"
 }
 
