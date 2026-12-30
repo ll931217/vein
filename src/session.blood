@@ -40,8 +40,9 @@ priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sy
         } else if t.key.starts_with("new:") {
             let n = std.num.parse_u64(t.key[4..t.key.len()]) ?? return
             if mouse == 1 { let _ = query("i3-msg",["workspace number $n"]) }
-        } else if t.key == "inbox" {
-            if mouse == 1 { let _ = query("i3-msg",["exec --no-startup-id ~/.local/bin/desktop-shell notifications"]) }
+        } else if t.key == "inbox" || t.key == "approvals" {
+            let op = if t.key == "inbox" { "notifications" } else { "agent approvals" }
+            if mouse == 1 { let _ = query("i3-msg",["exec --no-startup-id ~/.local/bin/desktop-shell $op"]) }
         } else if t.key == "alerts" {
             let _ = query("python3",["-I","-c",helper.clone(),"notifications",if mouse == 3 { "history" } else if mouse == 1 { "pause" } else { return }])
         } else if t.key == "panel" || (t.key == "launcher" && (mouse == 3 || !has_launcher())) {
@@ -64,7 +65,9 @@ priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sy
 
 priv fn desktop_file(name: str) -> str needs { std.sys.Fs, std.sys.Env } {
     let runtime = std.sys.Env.var("XDG_RUNTIME_DIR") ?? return ""
-    std.sys.Fs.read_text("$runtime/desktop-shell/$name") ?? ""
+    if !runtime.starts_with("/") { return "" }
+    let data = std.sys.Fs.read_regular_bounded("$runtime/desktop-shell/$name",16384) ?? return ""
+    data.to_str() ?? ""
 }
 
 priv fn badge(raw: str) -> str {
@@ -225,6 +228,7 @@ pub fn main() -> u8 {
             }
             if sync_icons(mut state,Monitor.snapshot(),show_audio,show_alerts) { redraw = true }
             if refresh || (changes & 2) != 0 {
+                state.attention = badge(desktop_file("attention"))
                 state.unread = if show_alerts { badge(desktop_file("unread")) } else { "" }
                 if state.workspaces {
                     state.names = std.json.Value.parse(desktop_file("workspaces.json")) ?? .Null

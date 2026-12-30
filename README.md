@@ -57,6 +57,7 @@ bash install.sh --version v0.1.0
 | Speaker | Click to mute or unmute. Scroll in 5% steps. Open Menu for the exact volume. |
 | Bell | Click to pause or resume. Right-click to recall the last notification. |
 | Unread count | Open the notification drawer. Hidden when there are no unread notifications. |
+| AI count | Open pending agent approvals. This badge appears when the desktop shell reports a positive count in `$XDG_RUNTIME_DIR/desktop-shell/attention`. |
 | Power | Open the x-cast power menu. The icon appears when x-cast is installed. |
 
 A red cross marks muted audio. A slashed red bell means notifications are paused. Dim icons indicate an unavailable service.

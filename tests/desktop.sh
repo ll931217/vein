@@ -2,6 +2,7 @@
 # Run under xvfb-run and dbus-run-session, never on the user's display.
 set -euo pipefail
 : "${1:?expected path to a Vein build}"
+export LC_ALL=C
 export HOME
 HOME=$(mktemp -d)
 export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
@@ -45,6 +46,20 @@ for mode in gaming presentation; do
     echo focus > "$profile"
     timeout 5 xdotool search --sync --onlyvisible --name '^Vein$' >/dev/null
 done
+# Clicking the agent count opens the review surface, never an approval itself.
+cat > "$bin/desktop-shell" <<'SH'
+#!/bin/sh
+echo "$@" > "$HOME/action"
+SH
+chmod +x "$bin/desktop-shell"
+echo 3 > "$XDG_RUNTIME_DIR/desktop-shell/attention"
+sleep .4
+xdotool mousemove 1102 1010 click 1
+for _ in {1..30}; do
+    [[ -s "$HOME/action" ]] && break
+    sleep .1
+done
+[[ $(cat "$HOME/action") == "agent approvals" ]]
 rm "$profile"
 # Verify Menu can launch the same executable, including from an arbitrary cwd.
 xdotool mousemove 100 1010 click 1
