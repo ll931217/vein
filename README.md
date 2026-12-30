@@ -56,6 +56,7 @@ bash install.sh --version v0.1.0
 | Tray beside power on primary display | Click, middle-click, right-click or scroll, depending on the application. |
 | Speaker | Click to mute or unmute. Scroll in 5% steps. Open Menu for the exact volume. |
 | Bell | Click to pause or resume. Right-click to recall the last notification. |
+| Unread count | Open the notification drawer. Hidden when there are no unread notifications. |
 | Power | Open the x-cast power menu. The icon appears when x-cast is installed. |
 
 A red cross marks muted audio. A slashed red bell means notifications are paused. Dim icons indicate an unavailable service.
@@ -68,7 +69,11 @@ Press **Super+B** or click **MENU** to open the panel. Scroll down for Codex and
 | --- | --- |
 | ![Playback buttons, volume slider, notification controls and network preferences](docs/screenshots/controls.png) | ![Codex and Claude usage bars, reset times and monthly calendar](docs/screenshots/usage.png) |
 
-The panel screenshots use sample media, network and usage data.
+Expand **Audio devices, apps, Bluetooth & displays** to switch default inputs and outputs, adjust individual streams, connect paired devices and preview refresh rates. The panel reads devices when expanded. A refresh change reverts unless confirmed within 12 seconds. Brightness presets and warm colour use XRandR gamma adjustments, which can replace custom colour calibration.
+
+**Inbox** and **Desktop profiles** use `~/.local/bin/desktop-shell`. Its unread count comes from `$XDG_RUNTIME_DIR/desktop-shell/unread`. **Recall** uses Dunst directly. **Power** opens the x-cast confirmation menu.
+
+The panel screenshots use sample media, network and usage data and predate the expandable controls.
 
 ## Customize
 
@@ -77,6 +82,7 @@ Edit `~/.config/vein/plugins.json` and wait up to three seconds. See [the plugin
 ## Desktop integrations
 
 - Audio uses PulseAudio or PipeWire’s PulseAudio server. Install `wpctl` or `pactl` for controls, Dunst for notifications and `playerctl` for media.
+- Optional hardware controls use `pactl`, `bluetoothctl`, `xrandr`, `zenity` for refresh confirmation, `ddcutil` for hardware brightness and `nvidia-smi` for GPU load.
 - Network controls integrate with iwd and iwgtk. Switching preferences requires `pkexec` and the optional `/usr/local/libexec/eww-network-preference` helper. Vein can display network status without it.
 - Usage data comes from the Codex CLI and a compatible Claude status-line cache at `~/.cache/eww-usage/claude.json`. Vein runs independently of Eww and Quickshell.
 - Run `vein --licenses` for the bundled Anton and OpenMono font licenses.

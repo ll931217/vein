@@ -37,6 +37,8 @@ priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sy
         } else if t.key == "audio" {
             let op = match mouse { 1 => "mute", 4 => "up", 5 => "down", _ => return }
             let _ = query("python3",["-I","-c",helper.clone(),"volume",op])
+        } else if t.key == "inbox" {
+            if mouse == 1 { let _ = query("i3-msg",["exec --no-startup-id ~/.local/bin/desktop-shell notifications"]) }
         } else if t.key == "alerts" {
             let _ = query("python3",["-I","-c",helper.clone(),"notifications",if mouse == 3 { "history" } else if mouse == 1 { "pause" } else { return }])
         } else if t.key == "panel" || (t.key == "launcher" && (mouse == 3 || !has_launcher())) {
@@ -55,6 +57,21 @@ priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sy
         }
         return
     }
+}
+
+priv fn desktop_file(name: str) -> str needs { std.sys.Fs, std.sys.Env } {
+    let runtime = std.sys.Env.var("XDG_RUNTIME_DIR") ?? return ""
+    std.sys.Fs.read_text("$runtime/desktop-shell/$name") ?? ""
+}
+
+priv fn badge(raw: str) -> str {
+    let n = std.num.parse_u64(raw.trim()) ?? return ""
+    if n > 99 { "99+" } else if n > 0 { "$n" } else { "" }
+}
+
+test "show a bounded badge only for positive unread counts" {
+    assert badge("0") == "" && badge("oops") == ""
+    assert badge("12\n") == "12" && badge("100") == "99+"
 }
 
 priv fn status(mut s: State, mut sampler: Sampler)
@@ -170,6 +187,7 @@ pub fn main() -> u8 {
                 status(mut state,mut sampler)
                 show_audio = enabled("audio")
                 show_alerts = enabled("alerts")
+                state.unread = if show_alerts { badge(desktop_file("unread")) } else { "" }
                 next = now + 3_000_000_000
                 refresh = true
             }

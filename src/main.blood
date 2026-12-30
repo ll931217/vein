@@ -16,6 +16,7 @@ priv struct State {
     spaces: std.json.Value = .Null
     audio: Indicator = .Hidden
     alerts: Indicator = .Hidden
+    unread: str = ""
     clock: str = ""
     stats: Vec<Reading> = []
     tray: bool = true
@@ -200,6 +201,11 @@ priv fn render(d: u64, mut b: Bar, s: State) needs { X, Tray, std.mem.Arena } {
         let w = reading_width(s.clock)
         right -= w
         button(c,mut b,right,w,"panel",s.clock,0xffffff,0)
+    }
+    if !s.unread.is_empty() {
+        let width = reading_width(s.unread)
+        right -= width
+        button(c,mut b,right,width,"inbox",s.unread,0x0a0a0a,0xff465a)
     }
     if s.alerts != .Hidden || s.audio != .Hidden {
         right = separate(c,right,b.width)

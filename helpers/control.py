@@ -70,7 +70,6 @@ def state() -> dict[str, Any]:
             else "Start music in a compatible app",
         },
         "notifications": {"available": paused is not None, "paused": paused == "true"},
-        "brightness": "Use your monitor's brightness controls",
     }
 
 
