@@ -42,7 +42,7 @@ priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sy
             if mouse == 1 { let _ = query("i3-msg",["workspace number $n"]) }
         } else if t.key == "inbox" || t.key == "approvals" {
             let op = if t.key == "inbox" { "notifications" } else { "agent approvals" }
-            if mouse == 1 { let _ = query("i3-msg",["exec --no-startup-id ~/.local/bin/desktop-shell $op"]) }
+            if mouse == 1 { let _ = query("i3-msg",["exec --no-startup-id ~/.local/bin/atria $op"]) }
         } else if t.key == "alerts" {
             let _ = query("python3",["-I","-c",helper.clone(),"notifications",if mouse == 3 { "history" } else if mouse == 1 { "pause" } else { return }])
         } else if t.key == "panel" || (t.key == "launcher" && (mouse == 3 || !has_launcher())) {
@@ -66,7 +66,7 @@ priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sy
 priv fn desktop_file(name: str) -> str needs { std.sys.Fs, std.sys.Env } {
     let runtime = std.sys.Env.var("XDG_RUNTIME_DIR") ?? return ""
     if !runtime.starts_with("/") { return "" }
-    let data = std.sys.Fs.read_regular_bounded("$runtime/desktop-shell/$name",16384) ?? return ""
+    let data = std.sys.Fs.read_regular_bounded("$runtime/atria/$name",16384) ?? return ""
     data.to_str() ?? ""
 }
 

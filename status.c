@@ -150,7 +150,7 @@ unsigned vein_status_changes(void) {
 }
 
 void vein_status_start(void) {
-    g_autofree char *path = g_build_filename(g_get_user_runtime_dir(), "desktop-shell", NULL);
+    g_autofree char *path = g_build_filename(g_get_user_runtime_dir(), "atria", NULL);
     g_autoptr(GFile) dir = g_file_new_for_path(path);
     GFileMonitor *watch = g_file_monitor_directory(dir, G_FILE_MONITOR_WATCH_MOVES, NULL, NULL);
     if (watch) g_signal_connect(watch, "changed", G_CALLBACK(desktop_changed), NULL);

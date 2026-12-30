@@ -179,7 +179,7 @@ def apply(key):
             args = [local / "x-cast", "power"]
         else:
             args = [
-                local / "desktop-shell",
+                local / "atria",
                 *([] if key == "notifications" else ["profile"]),
                 key,
             ]

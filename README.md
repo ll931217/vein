@@ -1,6 +1,6 @@
 # VEIN
 
-Vein is the i3/X11 bar for the x-cast desktop. One process owns the 26 px bottom docks, samples system resources and handles StatusNotifier items. The same executable opens the control center on demand.
+Vein is the i3/X11 bar for Atria. One process owns the 26 px bottom docks, samples system resources and handles StatusNotifier items. The same executable opens the control center on demand.
 
 ![Vein with workspace 2 selected, CPU, memory and load averages, audio, notifications, clock, tray and power](docs/screenshots/bar.png)
 
@@ -57,7 +57,7 @@ bash install.sh --version v0.1.0
 | Speaker | Click to mute or unmute. Scroll in 5% steps. Open Menu for the exact volume. |
 | Bell | Click to pause or resume. Right-click to recall the last notification. |
 | Unread count | Open the notification drawer. Hidden when there are no unread notifications. |
-| AI count | Open pending agent approvals. This badge appears when the desktop shell reports a positive count in `$XDG_RUNTIME_DIR/desktop-shell/attention`. |
+| AI count | Open pending agent approvals. This badge appears when Atria reports a positive count in `$XDG_RUNTIME_DIR/atria/attention`. |
 | Power | Open the x-cast power menu. The icon appears when x-cast is installed. |
 
 A red cross marks muted audio. A slashed red bell means notifications are paused. Dim icons indicate an unavailable service.
@@ -72,7 +72,7 @@ Press **Super+B** or click **MENU** to open the panel. Scroll down for Codex and
 
 Expand **Audio devices, apps, Bluetooth & displays** to switch default inputs and outputs, adjust individual streams, connect paired devices and preview refresh rates. The panel reads devices when expanded. A refresh change reverts unless confirmed within 12 seconds. Brightness presets and warm colour use XRandR gamma adjustments, which can replace custom colour calibration.
 
-**Inbox** and **Desktop profiles** use `~/.local/bin/desktop-shell`. Its unread count comes from `$XDG_RUNTIME_DIR/desktop-shell/unread`. **Recall** uses Dunst directly. **Power** opens the x-cast confirmation menu.
+**Inbox** and **Desktop profiles** use `~/.local/bin/atria`. Vein reads the unread count from `$XDG_RUNTIME_DIR/atria/unread`. **Recall** uses Dunst directly. **Power** opens the x-cast confirmation menu.
 
 The panel screenshots use sample media, network and usage data and predate the expandable controls.
 
@@ -80,9 +80,9 @@ The panel screenshots use sample media, network and usage data and predate the e
 
 Edit `~/.config/vein/plugins.json` and wait up to three seconds. See [the plugin guide](PLUGINS.md) for executable plugins and module switches.
 
-## Desktop shell state
+## Atria state
 
-Vein follows optional files under `$XDG_RUNTIME_DIR/desktop-shell`. The maps `workspaces.json` and `apps.json` associate workspace numbers with display names and focused application classes. Hold Super to show empty slots from 1 to 10 on the focused display. The bar keeps i3’s workspace identities and output assignments. Install a Nerd Font for application glyphs.
+Vein follows optional files under `$XDG_RUNTIME_DIR/atria`. The maps `workspaces.json` and `apps.json` associate workspace numbers with display names and focused application classes. Hold Super to show empty slots from 1 to 10 on the focused display. The bar keeps i3’s workspace identities and output assignments. Install a Nerd Font for application glyphs.
 
 The `profile` file selects the bar layout. Gaming and presentation release dock space and suspend sampling. Focus keeps the workspace strip, clock and service icons while hiding the tray, power and resource readings. Development or a missing file restores your configured modules.
 

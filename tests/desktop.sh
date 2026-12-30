@@ -7,8 +7,8 @@ export HOME
 HOME=$(mktemp -d)
 export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
 export XDG_RUNTIME_DIR="$HOME/runtime" NO_AT_BRIDGE=1
-mkdir -m700 "$XDG_RUNTIME_DIR" "$XDG_RUNTIME_DIR/desktop-shell"
-profile="$XDG_RUNTIME_DIR/desktop-shell/profile"
+mkdir -m700 "$XDG_RUNTIME_DIR" "$XDG_RUNTIME_DIR/atria"
+profile="$XDG_RUNTIME_DIR/atria/profile"
 unset I3SOCK
 # Called indirectly by the EXIT trap on Ubuntu ShellCheck 0.9.
 # shellcheck disable=SC2317,SC2329
@@ -47,12 +47,12 @@ for mode in gaming presentation; do
     timeout 5 xdotool search --sync --onlyvisible --name '^Vein$' >/dev/null
 done
 # Clicking the agent count opens the review surface, never an approval itself.
-cat > "$bin/desktop-shell" <<'SH'
+cat > "$bin/atria" <<'SH'
 #!/bin/sh
 echo "$@" > "$HOME/action"
 SH
-chmod +x "$bin/desktop-shell"
-echo 3 > "$XDG_RUNTIME_DIR/desktop-shell/attention"
+chmod +x "$bin/atria"
+echo 3 > "$XDG_RUNTIME_DIR/atria/attention"
 sleep .4
 xdotool mousemove 1102 1010 click 1
 for _ in {1..30}; do
