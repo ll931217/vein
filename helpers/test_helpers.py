@@ -54,6 +54,58 @@ class EmbeddedTest(unittest.TestCase):
         self.assertFalse(self.invoke("usage")["codex"]["available"])
         self.assertFalse(self.cache.exists())
 
+    def test_refresh_preview_reverts_on_cancel_and_rejects_stale_rates(self):
+        self.tool(
+            "xrandr",
+            """if sys.argv[1]=="--current":
+    print("DP-0 connected primary\\n   2560x1440  59.95*+  120.00\\nHDMI-0 disconnected")
+else:
+    with open("commands","a") as log:
+        print(sys.argv[-1],file=log)
+""",
+        )
+        self.tool("zenity", "sys.exit(1)")
+        self.invoke("devices", "rate:DP-0:120.00")
+        self.assertEqual(self.log.read_text().splitlines(), ["120.00", "59.95"])
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.invoke("devices", "rate:DP-0:165")
+        self.tool("zenity", "sys.exit(0)")
+        self.invoke("devices", "rate:DP-0:120.00")
+        self.assertEqual(
+            self.log.read_text().splitlines(), ["120.00", "59.95", "120.00"]
+        )
+
+    def test_device_actions_recheck_targets_and_cap_volume(self):
+        app = {
+            "index": 3,
+            "properties": {"application.name": "Player"},
+            "volume": {"left": {"value": 64000}},
+        }
+        self.tool(
+            "pactl",
+            f"""if sys.argv[1].startswith("set-"):
+    open("commands","w").write(" ".join(sys.argv[1:]))
+elif sys.argv[-1]=="sink-inputs":
+    print({json.dumps([app])!r})
+else:
+    print("[]")
+""",
+        )
+        self.tool(
+            "bluetoothctl",
+            """if sys.argv[1]=="devices":
+    print("Device 01:23:45:67:89:AB Headphones")
+else:
+    print("Connected: yes\\nBattery Percentage: 0x4b (75)")
+""",
+        )
+        rows = self.invoke("devices", "state")
+        self.assertTrue(any("75%" in r["title"] for r in rows))
+        self.invoke("devices", "full:3")
+        self.assertEqual(self.log.read_text(), "set-sink-input-volume 3 100%")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.invoke("devices", "up:99")
+
     def test_audio_and_notifications(self):
         self.tool(
             "wpctl",
