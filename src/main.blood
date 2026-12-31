@@ -20,6 +20,8 @@ priv struct State {
     audio: Indicator = .Hidden
     alerts: Indicator = .Hidden
     attention: str = ""
+    agents: bool = false
+    running: str = ""
     unread: str = ""
     clock: str = ""
     stats: Vec<Reading> = []
@@ -228,7 +230,13 @@ priv fn render(d: u64, mut b: Bar, s: State) needs { X, Tray, std.mem.Arena } {
         right -= width
         button(c,mut b,right,width,"inbox",s.unread,0x0a0a0a,0xff465a)
     }
-    if !s.attention.is_empty() {
+    if s.agents {
+        let pending = if s.attention.is_empty() { "0" } else { s.attention.clone() }
+        let text = "AI ${s.running} · $pending pending"
+        let width = reading_width(text)
+        right -= width
+        button(c,mut b,right,width,"agents",text,0xffffff,if s.attention.is_empty() { 0 } else { 0x901127 })
+    } else if !s.attention.is_empty() {
         let text = "AI ${s.attention}"
         let width = reading_width(text)
         right -= width

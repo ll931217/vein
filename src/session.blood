@@ -40,11 +40,20 @@ priv fn click(b: Bar, index: u64, event: [u8], helper: str) needs { Tray, std.sy
         } else if t.key.starts_with("new:") {
             let n = std.num.parse_u64(t.key[4..t.key.len()]) ?? return
             if mouse == 1 { let _ = query("i3-msg",["workspace number $n"]) }
+        } else if t.key == "agents" {
+            let op = match mouse { 1 => "dashboard", 3 => "approvals", _ => return }
+            let _ = query("i3-msg",["exec --no-startup-id ~/.local/bin/atria agent $op"])
         } else if t.key == "inbox" || t.key == "approvals" {
             let op = if t.key == "inbox" { "notifications" } else { "agent approvals" }
             if mouse == 1 { let _ = query("i3-msg",["exec --no-startup-id ~/.local/bin/atria $op"]) }
         } else if t.key == "alerts" {
-            let _ = query("python3",["-I","-c",helper.clone(),"notifications",if mouse == 3 { "history" } else if mouse == 1 { "pause" } else { return }])
+            let home = std.sys.Env.var("HOME") ?? ""
+            if mouse == 1 && (std.sys.Fs.exists("$home/.local/bin/atria") ?? false) {
+                let _ = query("i3-msg",["exec --no-startup-id ~/.local/bin/atria notifications"])
+            } else {
+                let op = match mouse { 1 | 2 => "pause", 3 => "history", _ => return }
+                let _ = query("python3",["-I","-c",helper.clone(),"notifications",op])
+            }
         } else if t.key == "panel" || (t.key == "launcher" && (mouse == 3 || !has_launcher())) {
             if mouse == 1 || mouse == 3 {
                 let (pid, _) = std.sys.Fs.temp_seed("vein")
@@ -83,6 +92,7 @@ test "show a bounded badge only for positive unread counts" {
 priv fn status(mut s: State, mut sampler: Sampler, minimal: bool)
     needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
     if minimal { s.stats.clear() } else { s.stats = plugins(mut sampler) }
+    s.agents = agent_plugin()
     s.tray = !minimal && enabled("tray")
     s.power = !minimal && enabled("power") && has_launcher()
     s.workspaces = enabled("workspaces")
@@ -229,6 +239,10 @@ pub fn main() -> u8 {
             if sync_icons(mut state,Monitor.snapshot(),show_audio,show_alerts) { redraw = true }
             if refresh || (changes & 2) != 0 {
                 state.attention = badge(desktop_file("attention"))
+                if state.agents {
+                    let running = badge(desktop_file("agents"))
+                    state.running = if running.is_empty() { "0" } else { move running }
+                }
                 state.unread = if show_alerts { badge(desktop_file("unread")) } else { "" }
                 if state.workspaces {
                     state.names = std.json.Value.parse(desktop_file("workspaces.json")) ?? .Null

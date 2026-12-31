@@ -52,14 +52,35 @@ cat > "$bin/atria" <<'SH'
 echo "$@" > "$HOME/action"
 SH
 chmod +x "$bin/atria"
+check_click() {
+    rm -f "$HOME/action"
+    xdotool mousemove "$1" 1010 click "$2"
+    for _ in {1..30}; do
+        [[ -s "$HOME/action" ]] && break
+        sleep .1
+    done
+    [[ $(cat "$HOME/action") == "$3" ]]
+}
 echo 3 > "$XDG_RUNTIME_DIR/atria/attention"
 sleep .4
-xdotool mousemove 1102 1010 click 1
-for _ in {1..30}; do
-    [[ -s "$HOME/action" ]] && break
-    sleep .1
-done
-[[ $(cat "$HOME/action") == "agent approvals" ]]
+check_click 1102 1 "agent approvals"
+# Pin interactive targets to the right edge without relying on the current date.
+mkdir -p "$XDG_CONFIG_HOME/vein"
+echo '{"disabled":["clock"],"plugins":["agents","resources"]}' > "$XDG_CONFIG_HOME/vein/plugins.json"
+echo 0 > "$XDG_RUNTIME_DIR/atria/attention"
+echo 0 > "$XDG_RUNTIME_DIR/atria/agents"
+echo focus > "$profile"
+sleep .5
+check_click 1230 1 "agent dashboard"
+check_click 1230 3 "agent approvals"
+echo 2 > "$XDG_RUNTIME_DIR/atria/agents"
+echo 5 > "$XDG_RUNTIME_DIR/atria/attention"
+echo 9 > "$XDG_RUNTIME_DIR/atria/unread"
+sleep .4
+check_click 1230 1 "agent dashboard"
+check_click 1230 3 "agent approvals"
+check_click 1268 1 notifications
+check_click 1097 1 notifications
 rm "$profile"
 # Verify Menu can launch the same executable, including from an arbitrary cwd.
 xdotool mousemove 100 1010 click 1

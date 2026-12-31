@@ -98,6 +98,29 @@ priv fn enabled(name: str) -> bool needs { std.sys.Fs, std.sys.Env } {
     true
 }
 
+// Interactive plugins stay beside the bell, even when focus hides passive metrics.
+priv fn agent_plugin() -> bool needs { std.sys.Fs, std.sys.Env } {
+    let entries = plugin_config().get("plugins") ?? return false
+    if !entries.is_array() { return false }
+    for i in 0..std.num.min(entries.len(),12) {
+        if (entries.at(i) ?? continue).as_str() == .Some("agents") { return true }
+    }
+    false
+}
+
+test "agent control is opt-in, unique and independent of shell plugin commands" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Env.Test.set("XDG_CONFIG_HOME", "/cfg")
+        std.sys.Fs.make_dir_all("/cfg/vein")?
+        let path = "/cfg/vein/plugins.json"
+        assert !agent_plugin()
+        std.sys.write_text(path, r#"{"plugins":["resources",["/bin/echo","agents"]]}"#)?
+        assert !agent_plugin()
+        std.sys.write_text(path, r#"{"plugins":["agents","resources","agents"]}"#)?
+        assert agent_plugin()
+    }
+}
+
 priv fn plugin_label(raw: str) -> str {
     let line = raw.trim()
     for c in line.chars() {

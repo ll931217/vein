@@ -140,7 +140,8 @@ static void desktop_changed(GFileMonitor *watch, GFile *file, GFile *other,
     g_autofree char *name = g_file_get_basename(other ? other : file);
     if (!g_strcmp0(name, "profile")) desktop_changes |= 1;
     if (!g_strcmp0(name, "apps.json") || !g_strcmp0(name, "workspaces.json") ||
-        !g_strcmp0(name, "unread") || !g_strcmp0(name, "attention")) desktop_changes |= 2;
+        !g_strcmp0(name, "unread") || !g_strcmp0(name, "agents") ||
+        !g_strcmp0(name, "attention")) desktop_changes |= 2;
 }
 
 unsigned vein_status_changes(void) {
