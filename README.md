@@ -86,7 +86,7 @@ Edit `~/.config/vein/plugins.json` and wait up to three seconds. See [the plugin
 
 Vein follows optional files under `$XDG_RUNTIME_DIR/atria`. The maps `workspaces.json` and `apps.json` associate workspace numbers with display names and focused application classes. Hold Super to show empty slots from 1 to 10 on the focused display. The bar keeps i3’s workspace identities and output assignments. Install a Nerd Font for application glyphs.
 
-The `profile` file selects the bar layout. Gaming and presentation release dock space and suspend sampling. Focus keeps the workspace strip, clock and service icons while hiding the tray, power and resource readings. Development or a missing file restores your configured modules.
+The `profile` file selects the bar layout. Gaming keeps your configured modules running. A fullscreen game covers the bar on its own monitor while bars on other monitors stay visible. Presentation hides all bars and suspends sampling. Focus keeps the workspace strip, clock and service icons while hiding the tray, power and resource readings. Development or a missing file restores your configured modules.
 
 ## Desktop integrations
 

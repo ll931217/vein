@@ -34,16 +34,16 @@ done
 bar=$!
 timeout 8 xdotool search --sync --onlyvisible --name '^Vein$' >/dev/null
 timeout 5 "$bin/vein"
-# Hidden profiles must relinquish struts without exiting or losing the selection.
-for mode in gaming presentation; do
-    echo "$mode" > "$profile"
+# Start each transition with no docks so a stale window cannot pass the check.
+for mode in gaming focus; do
+    echo presentation > "$profile"
     for _ in {1..45}; do
         if ! xdotool search --onlyvisible --name '^Vein$' >/dev/null; then break; fi
         sleep .1
     done
     if xdotool search --onlyvisible --name '^Vein$' >/dev/null; then exit 1; fi
     kill -0 "$bar"
-    echo focus > "$profile"
+    echo "$mode" > "$profile"
     timeout 5 xdotool search --sync --onlyvisible --name '^Vein$' >/dev/null
 done
 # Clicking the agent count opens the review surface, never an approval itself.

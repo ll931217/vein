@@ -207,7 +207,8 @@ pub fn main() -> u8 {
             if sample {
                 next = now + 3_000_000_000
                 let profile = desktop_file("profile").trim()
-                hidden = profile == "gaming" || profile == "presentation"
+                // In Gaming, i3 covers only the dock behind the fullscreen game.
+                hidden = profile == "presentation"
                 if hidden {
                     if !bars.is_empty() {
                         for b in bars { let _ = X.destroy(d,b.win) }
