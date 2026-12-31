@@ -2,6 +2,7 @@
 // touches Blood state. Only snapshots of the last reported values cross FFI.
 #include <X11/XKBlib.h>
 #include <gio/gio.h>
+#include <gdk/gdkwayland.h>
 #include <pulse/glib-mainloop.h>
 #include <pulse/pulseaudio.h>
 
@@ -99,7 +100,9 @@ static gboolean connect_audio(gpointer data) {
 }
 
 static void read_pause(GDBusProxy *proxy) {
-    g_autoptr(GVariant) value = g_dbus_proxy_get_cached_property(proxy, "paused");
+    const char *property = !g_strcmp0(g_dbus_proxy_get_interface_name(proxy), "app.hokum.Daemon")
+        ? "DoNotDisturb" : "paused";
+    g_autoptr(GVariant) value = g_dbus_proxy_get_cached_property(proxy, property);
     latest.paused = value && g_variant_is_of_type(value, G_VARIANT_TYPE_BOOLEAN)
         ? g_variant_get_boolean(value) : -1;
 }
@@ -158,10 +161,12 @@ void vein_status_start(void) {
     if (watch) g_signal_connect(watch, "changed", G_CALLBACK(desktop_changed), NULL);
     loop = pa_glib_mainloop_new(NULL);
     if (loop) connect_audio(NULL);
+    gboolean wayland = GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default());
     g_dbus_proxy_new_for_bus(G_BUS_TYPE_SESSION,
         G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START | G_DBUS_PROXY_FLAGS_GET_INVALIDATED_PROPERTIES,
-        NULL, "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
-        "org.dunstproject.cmd0", NULL, proxy_ready, NULL);
+        NULL, "org.freedesktop.Notifications",
+        wayland ? "/app/hokum/Daemon" : "/org/freedesktop/Notifications",
+        wayland ? "app.hokum.Daemon" : "org.dunstproject.cmd0", NULL, proxy_ready, NULL);
 }
 
 DesktopStatus vein_status_snapshot(void) {

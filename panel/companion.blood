@@ -92,13 +92,14 @@ priv fn invoke(exe: str, move args: Vec<str>) -> u8 needs { std.sys.Process } {
 
 pub fn desktop_action(request: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     if !allowed(request) { return 64 }
-    if request == "history" { return invoke("dunstctl",["history-pop"]) }
+    if request == "history" && !wayland() { return invoke("dunstctl",["history-pop"]) }
     if request == "power" || request == "toggle" {
         if !launcher() { return 69 }
         return invoke(local("x-cast"),[request.clone()])
     }
     let service = companion()
-    let parts = request.split(" ")
+    // Hokum has no replay command. Only Atria can open the Wayland archive.
+    let parts: Vec<str> = if request == "history" { ["notifications"] } else { request.split(" ") }
     if service.available {
         // A missing manifest may indicate a cold start. A v1 request is safe
         // even then, but no refusal or timeout may repeat a toggle locally.
@@ -108,7 +109,7 @@ pub fn desktop_action(request: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.s
         let code = invoke(local("atria"),move args)
         if code != 69 { return code }
     }
-    if request == "dnd toggle" && !service.managed { return invoke("dunstctl",["set-paused","toggle"]) }
+    if request == "dnd toggle" && !service.managed { return toggle_alerts() }
     if parts[0] == "playback" { return invoke("playerctl",[parts[1].clone()]) }
     if request == "osd microphone mute" {
         if invoke("wpctl",["get-volume","@DEFAULT_AUDIO_SOURCE@"]) == 0 {

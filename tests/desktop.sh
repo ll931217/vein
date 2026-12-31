@@ -9,7 +9,7 @@ export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
 export XDG_RUNTIME_DIR="$HOME/runtime" NO_AT_BRIDGE=1
 mkdir -m700 "$XDG_RUNTIME_DIR" "$XDG_RUNTIME_DIR/atria"
 profile="$XDG_RUNTIME_DIR/atria/profile"
-unset I3SOCK
+unset I3SOCK HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY
 # Called indirectly by the EXIT trap on Ubuntu ShellCheck 0.9.
 # shellcheck disable=SC2317,SC2329
 cleanup() {
@@ -33,6 +33,7 @@ case "${0##*/} $*" in
     'pactl get-sink-mute '*) echo 'Mute: no' ;;
     'playerctl status') echo Playing ;;
     'playerctl metadata xesam:title') echo 'An example track' ;;
+    'playerctl metadata xesam:artist') echo 'Test artist' ;;
     'dunstctl is-paused') echo true ;;
     *) echo "${0##*/} $*" >> "$HOME/local-actions" ;;
 esac
@@ -55,6 +56,30 @@ grep -qx 'dunstctl history-pop' "$HOME/local-actions"
 "$bin/vein" --desktop "dnd toggle"
 grep -qx 'dunstctl set-paused toggle' "$HOME/local-actions"
 rm "$HOME/local-actions"
+# Isolate the Wayland worker's bus requests even when the host runs Dunst.
+cat > "$bin/busctl" <<'SH'
+#!/bin/sh
+test "$1 $2 $3" = "--user --auto-start=no --timeout=500ms" || exit 1
+test "$4 $5 $6" = "call org.freedesktop.Notifications /app/hokum/Daemon" || exit 1
+case "$7 $8" in
+    'org.freedesktop.DBus.Properties Get')
+        test "$9 ${10} ${11}" = "ss app.hokum.Daemon DoNotDisturb" || exit 1
+        echo "v b ${PAUSED:-false}" ;;
+    'app.hokum.Daemon SetDoNotDisturb') echo "$9 ${10}" >> "$HOME/local-actions" ;;
+    *) exit 1 ;;
+esac
+SH
+chmod +x "$bin/busctl"
+native() { WAYLAND_DISPLAY=wayland-test HYPRLAND_INSTANCE_SIGNATURE=test "$bin/vein" "$@"; }
+native --desktop-state > "$HOME/native"
+grep -qF '"notifications":{"available":true,"paused":false}' "$HOME/native"
+PAUSED=true native --desktop 'dnd toggle'
+native --desktop 'dnd toggle'
+[[ $(cat "$HOME/local-actions") == $'b false\nb true' ]]
+rm "$HOME/local-actions"
+if PAUSED=unavailable native --desktop 'dnd toggle'; then exit 1; fi
+if native --desktop history; then exit 1; fi
+[[ ! -e "$HOME/local-actions" ]]
 "$bin/vein" --licenses > licenses
 [[ $(grep -c 'SIL OPEN FONT LICENSE' licenses) -eq 2 ]]
 printf '%s\n' '# i3 config file (v4)' 'font pango:monospace 10' > config
@@ -94,6 +119,11 @@ for request in 'osd volume set 100' 'osd microphone mute' 'playback play-pause' 
     "$bin/vein" --desktop "$request"
     [[ $(cat "$HOME/action") == "api v1 run $request" ]]
 done
+native --desktop history
+[[ $(cat "$HOME/action") == "api v1 run notifications" ]]
+native --desktop "dnd toggle"
+[[ $(cat "$HOME/action") == "api v1 run dnd toggle" ]]
+if API_STATUS=69 native --desktop "dnd toggle"; then exit 1; fi
 # A rejection may never be replayed directly. Only an explicit offline
 # response permits local media controls, and DND stays under policy.
 if API_STATUS=64 "$bin/vein" --desktop 'playback next'; then exit 1; fi

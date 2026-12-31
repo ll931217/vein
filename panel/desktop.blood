@@ -60,10 +60,39 @@ priv fn metadata(field_name: str, fallback: str) -> str needs { std.sys.Process 
     value
 }
 
-pub fn desktop_state() -> str needs { std.sys.Process } {
+// Never activate a competing notification daemon while Hokum is starting.
+priv fn hokum(interface: str, method: str) -> Vec<str> {
+    ["--user","--auto-start=no","--timeout=500ms","call","org.freedesktop.Notifications",
+        "/app/hokum/Daemon",interface.clone(),method.clone()]
+}
+
+priv fn alerts() -> Alerts needs { std.sys.Env, std.sys.Process } {
+    if wayland() {
+        // busctl get-property can activate Dunst despite --auto-start=no.
+        let args = hokum("org.freedesktop.DBus.Properties","Get")
+        args.push("ss")
+        args.push("app.hokum.Daemon")
+        args.push("DoNotDisturb")
+        let value = read_tool("busctl",move args)
+        return Alerts { available: value == "v b true" || value == "v b false", paused: value == "v b true" }
+    }
+    let paused = read_tool("dunstctl",["is-paused"])
+    Alerts { available: paused == "true" || paused == "false", paused: paused == "true" }
+}
+
+priv fn toggle_alerts() -> u8 needs { std.sys.Env, std.sys.Process } {
+    if !wayland() { return invoke("dunstctl",["set-paused","toggle"]) }
+    let state = alerts()
+    if !state.available { return 69 }
+    let args = hokum("app.hokum.Daemon","SetDoNotDisturb")
+    args.push("b")
+    args.push(if state.paused { "false" } else { "true" })
+    invoke("busctl",move args)
+}
+
+pub fn desktop_state() -> str needs { std.sys.Process, std.sys.Env } {
     let clock = read_tool("date",["+%H:%M%n%A, %d %B"]).lines()
     let status = read_tool("playerctl",["status"])
-    let paused = read_tool("dunstctl",["is-paused"])
     let available = !status.is_empty()
     std.json.encode(Snapshot {
         time: clock.get_cloned(0) ?? "--:--"
@@ -74,7 +103,7 @@ pub fn desktop_state() -> str needs { std.sys.Process } {
             title: if available { metadata("xesam:title","Untitled track") } else { "Nothing playing" },
             artist: if available { metadata("xesam:artist","Media player") } else { "Start music in a compatible app" }
         }
-        notifications: Alerts { available: paused == "true" || paused == "false", paused: paused == "true" }
+        notifications: alerts()
     })
 }
 
