@@ -1,0 +1,87 @@
+namespace panel
+
+// Only allow known families and full RGB values into Pango and GTK.
+pub struct Palette {
+    pub background: u32 = 0x0a0a0a
+    pub ink: u32 = 0xffffff
+    pub accent: u32 = 0xdc1f3a
+    pub focus: u32 = 0xff465a
+    pub font: str = ""
+    reduced: bool = false
+}
+
+priv fn rgb_value(data: std.json.Value, key: str, fallback: u32) -> u32 {
+    let value = text(data,key)
+    if value.len() != 7 || !value.starts_with("#") { return fallback }
+    for i in 1..7 { if !std.text.is_ascii_hexdigit(value.byte(i)) { return fallback } }
+    (std.num.parse_u64_radix(value[1..7],16) ?? return fallback).to_u32()
+}
+
+pub fn palette(raw: str) -> Palette {
+    let data = std.json.Value.parse(raw) ?? return Palette {}
+    let base = Palette {}
+    Palette {
+        background: rgb_value(data,"background",base.background)
+        ink: rgb_value(data,"text",base.ink)
+        accent: rgb_value(data,"accent",base.accent)
+        focus: rgb_value(data,"focus",base.focus)
+        font: match text(data,"font") {
+            "OpenMono" => "OpenMono", "JetBrains Mono" => "JetBrains Mono",
+            "Adwaita Sans" => "Adwaita Sans", _ => ""
+        }
+        reduced: flag(data,"reduced_motion")
+    }
+}
+
+priv fn rgb_css(value: u32) -> str {
+    "rgb(${value >> 16},${(value >> 8) & 255},${value & 255})"
+}
+
+priv fn overrides(p: Palette) -> str {
+    let bg = rgb_css(p.background)
+    let fg = rgb_css(p.ink)
+    let accent = rgb_css(p.accent)
+    let focus = rgb_css(p.focus)
+    let rules = """
+        window { background-color: $bg; border-top-color: $accent; }
+        progress, highlight { background-color: $accent; }
+        button:active, button.primary, calendar:selected { background-color: $focus; }
+        button.primary label, button:active label, calendar:selected { color: $bg; }
+        """
+    if p.ink != 0xffffff { rules.push("* { color: $fg; }") }
+    if p.focus != 0xff465a {
+        rules.push(".heading { color: $focus; } button.primary:hover { background-color: lighter($focus); }")
+    }
+    if !p.font.is_empty() { rules.push("* { font-family: \"${p.font}\", sans-serif; } .brand { font-family: Anton, sans-serif; }") }
+    if p.reduced { rules.push("* { transition: none; animation: none; }") }
+    rules
+}
+
+pub fn runtime_theme() -> str needs { std.sys.Fs, std.sys.Env } {
+    let dir = std.sys.Env.var("XDG_RUNTIME_DIR") ?? return ""
+    if !dir.starts_with("/") { return "" }
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow("$dir/atria/theme.json",16384) ?? return ""
+    bytes.to_str() ?? ""
+}
+
+priv fn reload_theme(sheet: u64, mut previous: str) needs { Gtk, std.sys.Fs, std.sys.Env } {
+    let raw = runtime_theme()
+    if raw == previous { return }
+    let rules = overrides(palette(raw))
+    provide { std.mem.Arena } {
+        if Gtk.load(sheet,std.ffi.CStr.from_str(rules) ?? return,-1,0) != 0 { previous = move raw }
+    }
+}
+
+test "reject malformed colors and untrusted font syntax independently" {
+    let p = palette(r##"{"background":"#1234Ab","text":"#000001","accent":"#FF00A1","focus":"#123;xx","font":"Bad; }"}"##)
+    assert p.background == 0x1234ab && p.ink == 1 && p.accent == 0xff00a1
+    assert p.focus == 0xff465a && p.font.is_empty()
+    assert palette("broken").background == 0x0a0a0a
+    assert rgb_css(p.background) == "rgb(18,52,171)"
+}
+
+test "motion preference and supported font apply without changing the brand" {
+    let rules = overrides(palette(r#"{"font":"Adwaita Sans","reduced_motion":true}"#))
+    assert rules.contains("transition: none") && rules.contains("Adwaita Sans") && rules.contains("Anton")
+}

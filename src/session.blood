@@ -164,6 +164,7 @@ pub fn main() -> u8 {
         let _ = X.select(d,X.root(d),4194304)
         let bars: Vec<Bar> = []
         let state = State {}
+        let theme_data = ""
         let sampler = Sampler {}
         let layout = ""
         let hidden = false
@@ -204,6 +205,14 @@ pub fn main() -> u8 {
             let now = std.sys.Clock.now()
             let changes = Monitor.changes()
             let sample = now >= next || (changes & 1) != 0
+            if sample || (changes & 4) != 0 {
+                let raw = panel.runtime_theme()
+                if raw != theme_data {
+                    state.palette = panel.palette(raw)
+                    theme_data = move raw
+                    redraw = true
+                }
+            }
             if sample {
                 next = now + 3_000_000_000
                 let profile = desktop_file("profile").trim()

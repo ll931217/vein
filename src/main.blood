@@ -13,6 +13,7 @@ priv struct Bar {
 }
 
 priv struct State {
+    palette: panel.Palette = panel.palette("")
     spaces: std.json.Value = .Null
     names: std.json.Value = .Null
     apps: std.json.Value = .Null
@@ -68,13 +69,28 @@ priv fn outputs(d: u64, mut bars: Vec<Bar>, raw: str) needs { X } {
 
 priv fn contains(t: Target, x: i32) -> bool { x >= t.x && x < t.x+t.w }
 
-priv fn button(c: u64, mut b: Bar, x: i32, w: i32, key: str, value: str, color: u32, bg: u32)
+@derive(Copy)
+priv enum Tone { Standard, Menu, Dim, Active, Visible, Urgent, Power }
+
+priv fn button(c: u64, mut b: Bar, p: panel.Palette, x: i32, w: i32, key: str, value: str, tone: Tone)
     needs { X, std.mem.Arena } {
     let t = Target { x, w, key: key.clone() }
-    if contains(t,b.pointer) {
-        block(c,x,1,w,BAR_HEIGHT-1,if bg == 0xff465a { 0xff7182 } else { 0x292929 })
-    } else if bg != 0 { block(c,x,1,w,BAR_HEIGHT-1,bg) }
-    label(c,x+2,w-4,value,color,c"OpenMono,JetBrains Mono Bold 13px")
+    let hover = contains(t,b.pointer)
+    let fill = match tone {
+        .Active => if hover && p.focus == 0xff465a { 0xff7182 } else { p.focus },
+        .Urgent => 0x901127, .Visible => 0x222222, _ => if hover { 0x292929 } else { p.background }
+    }
+    if fill != p.background { block(c,x,1,w,BAR_HEIGHT-1,fill) }
+    let color = match tone {
+        .Active => p.background, .Power => 0xff6577, .Dim => 0xaaaaaa,
+        .Menu => if p.ink == 0xffffff { 0xd0d0d0 } else { p.ink }, _ => p.ink
+    }
+    let font = match p.font {
+        "Adwaita Sans" => c"Adwaita Sans Bold 13px",
+        "JetBrains Mono" => c"JetBrains Mono Bold 13px",
+        _ => c"OpenMono,JetBrains Mono Bold 13px"
+    }
+    label(c,x+2,w-4,value,color,font)
     b.hits.push(move t)
 }
 
@@ -118,7 +134,7 @@ priv fn reading_slots(stats: Vec<Reading>, available: i32) -> Vec<i32> {
     move widths
 }
 
-priv fn readings(c: u64, left: i32, right: i32, output: str, stats: Vec<Reading>) needs { X, std.mem.Arena } {
+priv fn readings(c: u64, left: i32, right: i32, output: str, stats: Vec<Reading>, ink: u32) needs { X, std.mem.Arena } {
     let widths = reading_slots(stats,right-left-8)
     let total = 0i32
     for width in widths { total += width }
@@ -138,7 +154,7 @@ priv fn readings(c: u64, left: i32, right: i32, output: str, stats: Vec<Reading>
         if w < 24+inset { break }
         if start > first { divider(c,start) }
         if inset > 0 { metric_icon(c,start+16,item.metric) }
-        label(c,start+4+inset,w-8-inset,item.value,0xe1e1e1,c"OpenMono Kinky,monospace 13px")
+        label(c,start+4+inset,w-8-inset,item.value,if ink == 0xffffff { 0xe1e1e1 } else { ink },c"OpenMono Kinky,monospace 13px")
         start += w
     }
 }
@@ -174,16 +190,16 @@ priv fn spaces(c: u64, mut b: Bar, state: State, end: i32) -> i32 needs { X, std
         let urgent = flag(ws,"urgent")
         if visible { b.active = b.ids.len() }
         b.ids.push(id)
-        button(c,mut b,x,w,"$id",name,if active { 0x0a0a0a } else { 0xffffff },
-            if active { 0xff465a } else if urgent { 0x901127 } else if visible { 0x222222 } else { 0 })
-        if visible && !active { block(c,x,BAR_HEIGHT-2,w,2,0xdc1f3a) }
+        button(c,mut b,state.palette,x,w,"$id",name,
+            if active { .Active } else if urgent { .Urgent } else if visible { .Visible } else { .Standard })
+        if visible && !active { block(c,x,BAR_HEIGHT-2,w,2,state.palette.accent) }
         if urgent { block(c,x+3,4,4,4,0xffffff) }
         x += w
     }
     for n in empty {
         let name = caption("$n",string(state.names,"$n"),"",cap)
         let w = std.num.min(cap,std.num.max(28,reading_width(name)))
-        button(c,mut b,x,w,"new:$n",name,0xaaaaaa,0)
+        button(c,mut b,state.palette,x,w,"new:$n",name,.Dim)
         x += w
     }
     x
@@ -195,20 +211,20 @@ priv fn render(d: u64, mut b: Bar, s: State) needs { X, Tray, std.mem.Arena } {
     let c = X.context(surface)
     defer X.release(c)
     X.group(c)
-    block(c,0,0,b.width,BAR_HEIGHT,0x0a0a0a)
+    block(c,0,0,b.width,BAR_HEIGHT,s.palette.background)
     block(c,0,0,b.width,1,0x303030)
     b.hits.clear()
-    button(c,mut b,0,78,"launcher","",0xffffff,0)
+    button(c,mut b,s.palette,0,78,"launcher","",.Standard)
     mark(c)
-    label(c,32,42,"VEIN",0xffffff,c"Anton,DejaVu Sans 18px")
-    block(c,0,0,78,2,0xdc1f3a)
+    label(c,32,42,"VEIN",s.palette.ink,c"Anton,DejaVu Sans 18px")
+    block(c,0,0,78,2,s.palette.accent)
     divider(c,78)
-    button(c,mut b,79,50,"panel","MENU",0xd0d0d0,0)
+    button(c,mut b,s.palette,79,50,"panel","MENU",.Menu)
     divider(c,129)
     let right = b.width
     if s.power {
         right -= 32
-        button(c,mut b,right,32,"power","⏻",0xff6577,0)
+        button(c,mut b,s.palette,right,32,"power","⏻",.Power)
     }
     if b.primary && s.tray {
         let width = tray_width()
@@ -223,24 +239,24 @@ priv fn render(d: u64, mut b: Bar, s: State) needs { X, Tray, std.mem.Arena } {
         right = separate(c,right,b.width)
         let w = reading_width(s.clock)
         right -= w
-        button(c,mut b,right,w,"panel",s.clock,0xffffff,0)
+        button(c,mut b,s.palette,right,w,"panel",s.clock,.Standard)
     }
     if !s.unread.is_empty() {
         let width = reading_width(s.unread)
         right -= width
-        button(c,mut b,right,width,"inbox",s.unread,0x0a0a0a,0xff465a)
+        button(c,mut b,s.palette,right,width,"inbox",s.unread,.Active)
     }
     if s.agents {
         let pending = if s.attention.is_empty() { "0" } else { s.attention.clone() }
         let text = "AI ${s.running} · $pending pending"
         let width = reading_width(text)
         right -= width
-        button(c,mut b,right,width,"agents",text,0xffffff,if s.attention.is_empty() { 0 } else { 0x901127 })
+        button(c,mut b,s.palette,right,width,"agents",text,if s.attention.is_empty() { .Standard } else { .Urgent })
     } else if !s.attention.is_empty() {
         let text = "AI ${s.attention}"
         let width = reading_width(text)
         right -= width
-        button(c,mut b,right,width,"approvals",text,0xffffff,0x901127)
+        button(c,mut b,s.palette,right,width,"approvals",text,.Urgent)
     }
     if s.alerts != .Hidden || s.audio != .Hidden {
         right = separate(c,right,b.width)
@@ -249,7 +265,7 @@ priv fn render(d: u64, mut b: Bar, s: State) needs { X, Tray, std.mem.Arena } {
     }
     if !s.stats.is_empty() { right = separate(c,right,b.width) }
     let left = if s.workspaces { spaces(c,mut b,s,std.num.max(WORKSPACE_START+28,right-340)) } else { WORKSPACE_START }
-    readings(c,left,right,b.name,s.stats)
+    readings(c,left,right,b.name,s.stats,s.palette.ink)
     X.source(c)
     X.paint(c)
 }

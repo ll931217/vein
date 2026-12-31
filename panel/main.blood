@@ -113,16 +113,23 @@ priv struct Panel {
     scripts: Scripts
     owner: Owner
     controls: Controls
+    sheet: u64
+    theme_data: str = ""
+    next_theme: u64 = 0
     next_desktop: u64 = 0
     next_devices: u64 = 0
     next_network: u64 = 0
     next_usage: u64 = 0
 }
 
-priv fn tick(mut app: Panel) -> bool needs { Gtk, std.sys.Clock, std.sys.Process } {
+priv fn tick(mut app: Panel) -> bool needs { Gtk, std.sys.Clock, std.sys.Process, std.sys.Env, std.sys.Fs } {
     while Gtk.pending() != 0 { let _ = Gtk.iterate(0) }
     if clicked(app.controls.close) || Gtk.owner(app.owner.display, app.owner.atom) != app.owner.xid { return false }
     let now = std.sys.Clock.now()
+    if now >= app.next_theme {
+        reload_theme(app.sheet,mut app.theme_data)
+        app.next_theme = now + 500_000_000
+    }
     let args = action(mut app.controls, now)
     if !args.is_empty() {
         run_action(app.scripts, args)
@@ -138,7 +145,7 @@ priv fn tick(mut app: Panel) -> bool needs { Gtk, std.sys.Clock, std.sys.Process
 
 // Keep servicing GTK while a service or quota provider is slow. A closed
 // panel aborts only its reads, never an explicit user action.
-priv fn read_state(mut app: Panel, source: str) -> Option<str> needs { Gtk, std.sys.Process, std.sys.Clock } {
+priv fn read_state(mut app: Panel, source: str) -> Option<str> needs { Gtk, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     let cmd = command(app.scripts,source)
     if source != "usage" { cmd.args.push("state") }
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
@@ -161,7 +168,7 @@ priv fn read_state(mut app: Panel, source: str) -> Option<str> needs { Gtk, std.
     .Some("")
 }
 
-priv fn loop_panel(mut app: Panel) needs { Gtk, std.sys.Clock, std.sys.Process } {
+priv fn loop_panel(mut app: Panel) needs { Gtk, std.sys.Clock, std.sys.Process, std.sys.Env, std.sys.Fs } {
     while tick(mut app) {
         let now = std.sys.Clock.now()
         if now >= app.next_desktop {
@@ -189,11 +196,14 @@ priv fn loop_panel(mut app: Panel) needs { Gtk, std.sys.Clock, std.sys.Process }
     }
 }
 
-pub fn run(args: Vec<str>, agents: bool, move scripts: Scripts) -> u8 needs { Gtk, std.sys.Process, std.sys.Clock } {
+pub fn run(args: Vec<str>, agents: bool, move scripts: Scripts) -> u8 needs { Gtk, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     if args.len() > 1 { return 2 }
     let index: Option<u64> = if args.is_empty() { .None } else { .Some(std.num.parse_u64(args[0]) ?? return 2) }
     let target = output(query("get_outputs"), query("get_workspaces"), index)
     if !target.is_object() || !theme() { return 1 }
+    let sheet = Gtk.css()
+    defer Gtk.release(sheet)
+    Gtk.apply(Gtk.screen(),sheet,801)
     let window = Gtk.window(1)
     defer Gtk.destroy(window)
     Gtk.title(window, c"Vein Control Center")
@@ -206,7 +216,8 @@ pub fn run(args: Vec<str>, agents: bool, move scripts: Scripts) -> u8 needs { Gt
     Gtk.position(window, number(rect, "x").to_i32() + gap,
         number(rect, "y").to_i32() + number(rect, "height").to_i32() - h.to_i32() - dock_height - gap)
     let owner = acquire(window, text(target, "name")) ?? return 0
-    let app = Panel { scripts, owner, controls: build(window,agents) }
+    let app = Panel { scripts, owner, sheet, controls: build(window,agents) }
+    reload_theme(sheet,mut app.theme_data)
     Gtk.show(window)
     loop_panel(mut app)
     0
