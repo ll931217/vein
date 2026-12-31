@@ -103,7 +103,6 @@ priv fn action(mut ui: Controls, now: u64) -> str needs { Gtk } {
     if clicked(ui.play) { return "playback play-pause" }
     if clicked(ui.next) { return "playback next" }
     if clicked(ui.alerts) { return "dnd toggle" }
-    if clicked(ui.history) { return "history" }
     for item in ui.shortcuts {
         if clicked(item.widget) { return item.key.clone() }
     }
@@ -246,7 +245,7 @@ pub fn run(args: Vec<str>, agents: bool, move scripts: Scripts) -> u8 needs { Gt
             number(rect, "y").to_i32() + number(rect, "height").to_i32() - h.to_i32() - dock_height - gap)
         acquire(window, text(target, "name")) ?? return 0
     }
-    let app = Panel { scripts, owner, sheet, controls: build(window,agents) }
+    let app = Panel { scripts, owner, sheet, controls: build(window,agents,native) }
     reload_theme(sheet,mut app.theme_data)
     Gtk.show(window)
     loop_panel(mut app)

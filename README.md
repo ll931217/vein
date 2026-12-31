@@ -41,7 +41,9 @@ For Hyprland 0.57 with Lua configuration, use the source build below and install
 
 Each monitor has a `vein-bar` layer. The widest monitor hosts the tray. Click a numbered workspace to focus it, scroll to cycle, or hover over the strip to reveal configured empty slots. Special workspaces stay out of the strip. The `vein-panel` layer opens on the focused or clicked monitor. Its launcher accepts a zero-based monitor index. XRandR controls are hidden on Hyprland. DDC/CI brightness remains available on supported hardware.
 
-Run `bash tests/hyprland.sh ./vein` with Weston, Hyprland, jq and a working Mesa software renderer for the isolated dual-output and fullscreen tests.
+Start [Hokum](https://github.com/anomalyco/hokum) with `hokum service` in standalone Hyprland sessions. Atria starts it for you. Vein follows Hokum’s Do Not Disturb property on the session bus. The panel worker uses `busctl` with activation disabled to avoid launching another notification service.
+
+For the isolated dual-output and fullscreen tests, install Cage, niri, Hyprland, Hokum, jq and Weston’s simple SHM client. Set `WLR_RENDER_DRM_DEVICE` to a usable render node and `HOKUM_TEST_BIN` to Hokum’s executable if it is outside your PATH. Run `bash tests/hyprland.sh ./vein`.
 
 ### Upgrades
 
@@ -65,7 +67,7 @@ bash install.sh --version v0.1.0
 | Chip / RAM stick / activity line | CPU busy percentage, memory usage and 1-, 5-, 15-minute load averages. |
 | Tray beside power on primary display | Click, middle-click, right-click or scroll, depending on the application. |
 | Speaker | Click to mute or unmute. Scroll in 5% steps. Open Menu for the exact volume. |
-| Bell | Click to open the Atria drawer. Middle-click to toggle manual Do Not Disturb. Right-click to recall the last notification. Without Atria, left-click also toggles alerts. |
+| Bell | Click to open the Atria drawer. Middle-click to toggle manual Do Not Disturb. Right-click to open the drawer on Wayland or recall the last notification on X11. Without Atria, left-click also toggles alerts. |
 | Unread count | Open the notification drawer. Hidden when there are no unread notifications. |
 | AI count | With the [agents plugin](PLUGINS.md#agents), click for the dashboard or right-click for pending decisions. Otherwise a badge opens decisions only when some are pending. |
 | Power | Open the x-cast power menu. The icon appears when x-cast is installed. |
@@ -84,7 +86,7 @@ Expand **Audio devices, apps, Bluetooth & displays** to switch default inputs an
 
 With the **agents** plugin enabled, **Dashboard** and **Decisions** open Atria panels directly from the control center. Opening either view leaves every decision pending.
 
-**Toggle mic** mutes or unmutes the default input. **Recall** asks Dunst to show the last notification. **Inbox** and **Desktop profiles** require Atria. **Power** opens x-cast’s confirmation menu. Unavailable shortcuts are disabled.
+**Toggle mic** mutes or unmutes the default input. **Recall** on X11 asks Dunst to show the last notification. On Wayland, use **Inbox** to browse Atria’s history. **Inbox** and **Desktop profiles** require Atria. **Power** opens x-cast’s confirmation menu. Unavailable shortcuts are disabled.
 
 The panel screenshots use sample media, network and usage data and predate the expandable controls.
 
@@ -96,7 +98,7 @@ Edit `~/.config/vein/plugins.json` and wait up to three seconds. See [the plugin
 
 Vein reads `$XDG_RUNTIME_DIR/atria/api.json` for version 1 capabilities. To check the running service, use `~/.local/bin/atria api v1 capabilities`. Vein calls `~/.local/bin/atria api v1 run` with the selected action for the notification drawer, profiles, agents, manual DND, default volume, microphone mute and media playback. Per-application volume and device selection remain local.
 
-Vein can control audio and playback directly when Atria is absent or explicitly reports that it is offline. A refused or timed-out action is never retried locally. Without Atria, Vein toggles Dunst directly. When Atria is installed or its policy files are present, only Atria can change DND. The panel uses the manual setting in `dnd.json`. The bell reflects the effective Dunst state, so it can stay paused after manual DND is disabled if a profile requires it.
+Vein can control audio and playback directly when Atria is absent or explicitly reports that it is offline. A refused or timed-out action is never retried locally. Without Atria, Vein toggles Hokum on Hyprland and Dunst on i3. When Atria is installed or its policy files are present, only Atria can change DND. The panel uses the manual setting in `dnd.json`. The bell reflects the effective notification daemon state, so it can stay paused after manual DND is disabled if a profile requires it.
 
 The optional `theme.json` accepts version 1 or a legacy file without a version. The bar and open panel follow changes to `background`, `text`, `accent` and `focus` in `#RRGGBB` format, plus `font` (Adwaita Sans, OpenMono or JetBrains Mono) and `reduced_motion`. The product mark stays red. Missing files restore Vein’s defaults.
 
@@ -106,7 +108,7 @@ The `profile` file selects the bar layout. Gaming keeps your configured modules 
 
 ## Desktop integrations
 
-- Audio uses PulseAudio or PipeWire’s PulseAudio server. Install `wpctl` or `pactl` for controls, Dunst for notifications and `playerctl` for media.
+- Audio uses PulseAudio or PipeWire’s PulseAudio server. Install `wpctl` or `pactl` for controls, Hokum on Hyprland or Dunst on i3 for notifications and `playerctl` for media.
 - Python 3 enables the optional device, network and usage helpers. The bar, desktop status, playback and default audio controls work without it.
 - Optional hardware controls use `pactl`, `bluetoothctl`, `xrandr`, `zenity` for refresh confirmation, `ddcutil` for hardware brightness and `nvidia-smi` for GPU load.
 - Network controls integrate with iwd and iwgtk. Switching preferences requires `pkexec` and the optional `/usr/local/libexec/eww-network-preference` helper. Vein can display network status without it.
