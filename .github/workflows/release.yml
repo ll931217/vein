@@ -43,7 +43,7 @@ jobs:
           shellcheck install.sh tests/*.sh
           bash tests/install.sh
           python3 -IB helpers/test_helpers.py
-          clang -Wall -Wextra -Werror -fsyntax-only $(pkg-config --cflags dbusmenu-gtk3-0.4 libpulse-mainloop-glib) tray.c status.c assets.c
+          clang -Wall -Wextra -Werror -fsyntax-only $(pkg-config --cflags dbusmenu-gtk3-0.4 libpulse-mainloop-glib) tray.c status.c assets.c wayland.c panel/layer.c
           blood test
           blood check
           blood lint
@@ -65,4 +65,4 @@ jobs:
           sha256sum -c "$ASSET.sha256"
           gh release create "$TAG" "$ASSET" "$ASSET.sha256" install.sh \
             --target "$GITHUB_SHA" --title "Vein $TAG" \
-            --notes "Linux x86-64 for i3/X11. Includes resource icons, the control center and bundled fonts. [Installation and runtime dependencies](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/README.md#install)."
+            --notes "Linux x86-64 for i3/X11 and Hyprland/Wayland. Includes resource icons, the control center and bundled fonts. [Installation and runtime dependencies](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/README.md#install)."

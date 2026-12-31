@@ -86,6 +86,11 @@ def bluetooth():
 
 
 def modes():
+    # Xwayland exposes synthetic outputs that cannot set physical modes.
+    if os.environ.get("WAYLAND_DISPLAY") and os.environ.get(
+        "HYPRLAND_INSTANCE_SIGNATURE"
+    ):
+        return
     output = None
     for line in (run("xrandr", "--current") or "").splitlines():
         if not line.startswith(" "):

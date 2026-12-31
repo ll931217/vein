@@ -1,12 +1,12 @@
 # VEIN
 
-Vein is a standalone i3/X11 bar with optional Atria and x-cast integration. One process owns the 26 px bottom docks, samples system resources and handles StatusNotifier items. The same executable opens the control center on demand.
+Vein is a standalone i3/X11 and Hyprland/Wayland bar with optional Atria and x-cast integration. One process owns the 26 px bottom docks, samples system resources and handles StatusNotifier items. The same executable opens the control center on demand.
 
 ![Vein with workspace 2 selected, CPU, memory and load averages, audio, notifications, clock, tray and power](docs/screenshots/bar.png)
 
 ## Install
 
-The Linux x86-64 release bundles the Blood bar, panel, fonts and optional helpers in one executable. It runs in an i3/X11 session with D-Bus and uses shared system libraries. Install the runtime packages for your distribution first.
+The Linux x86-64 release bundles the Blood bar, panel, fonts and optional helpers in one executable. It uses a session D-Bus and shared system libraries. The example package lists below cover i3. Install the runtime packages for your distribution first.
 
 **Arch Linux**
 
@@ -34,6 +34,16 @@ Start with `~/.local/bin/vein`. For automatic startup and **Super+B**, replace a
 exec_always --no-startup-id $HOME/.local/bin/vein
 bindsym $mod+b exec --no-startup-id $HOME/.local/bin/vein panel
 ```
+
+### Hyprland
+
+For Hyprland 0.57 with Lua configuration, use the source build below and install `gtk-layer-shell` and Hyprland in place of i3. Start `vein` from the compositor's startup hook and bind Super+B to `vein panel`. The native backend is selected when both `HYPRLAND_INSTANCE_SIGNATURE` and `WAYLAND_DISPLAY` are set. An isolated Atria session can install the binary under `~/.local/lib/atria-wayland/bin/`. Vein checks that directory for the session's Atria and x-cast executables first.
+
+Each monitor has a `vein-bar` layer. The widest monitor hosts the tray. Click a numbered workspace to focus it, scroll to cycle, or hover over the strip to reveal configured empty slots. Special workspaces stay out of the strip. The `vein-panel` layer opens on the focused or clicked monitor. Its launcher accepts a zero-based monitor index. XRandR controls are hidden on Hyprland. DDC/CI brightness remains available on supported hardware.
+
+Run `bash tests/hyprland.sh ./vein` with Weston, Hyprland, jq and a working Mesa software renderer for the isolated dual-output and fullscreen tests.
+
+### Upgrades
 
 Run the installer again to upgrade. Close the panel and restart Vein to load the new build. Repeated launches on the same display leave the running bar in place.
 
@@ -90,7 +100,7 @@ Vein can control audio and playback directly when Atria is absent or explicitly 
 
 The optional `theme.json` accepts version 1 or a legacy file without a version. The bar and open panel follow changes to `background`, `text`, `accent` and `focus` in `#RRGGBB` format, plus `font` (Adwaita Sans, OpenMono or JetBrains Mono) and `reduced_motion`. The product mark stays red. Missing files restore Vein’s defaults.
 
-Vein follows optional files under `$XDG_RUNTIME_DIR/atria`. The maps `workspaces.json` and `apps.json` associate workspace numbers with display names and focused application classes. Hold Super to show empty slots from 1 to 10 on the focused display. The bar keeps i3’s workspace identities and output assignments. Install a Nerd Font for application glyphs.
+Vein follows optional files under `$XDG_RUNTIME_DIR/atria`. The maps `workspaces.json` and `apps.json` associate workspace numbers with display names and focused application classes. On i3, hold Super to show empty slots from 1 to 10 on the focused display. The bar keeps i3’s workspace identities and output assignments. Install a Nerd Font for application glyphs.
 
 The `profile` file selects the bar layout. Gaming keeps your configured modules running. A fullscreen game covers the bar on its own monitor while bars on other monitors stay visible. Presentation hides all bars and suspends sampling. Focus keeps the workspace strip, clock and service icons while hiding the tray, power and resource readings. Development or a missing file restores your configured modules.
 
@@ -113,7 +123,7 @@ blood check
 blood lint
 python3 -IB helpers/test_helpers.py
 bash tests/install.sh
-clang -Wall -Wextra -Werror -fsyntax-only $(pkg-config --cflags dbusmenu-gtk3-0.4 libpulse-mainloop-glib) tray.c status.c assets.c
+clang -Wall -Wextra -Werror -fsyntax-only $(pkg-config --cflags dbusmenu-gtk3-0.4 libpulse-mainloop-glib) tray.c status.c assets.c wayland.c panel/layer.c
 BLOOD_CPU=generic blood build vein.main -o vein
 bash install.sh --local ./vein
 ```

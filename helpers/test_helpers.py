@@ -24,7 +24,7 @@ class EmbeddedTest(unittest.TestCase):
         file.write_text(f"#!{sys.executable}\nimport sys\n" + source)
         file.chmod(0o700)
 
-    def invoke(self, name, *args):
+    def invoke(self, name, *args, **environment):
         code = Path(__file__).with_name(name + ".py").read_text(encoding="utf-8")
         if name == "network":
             # Never invoke a host's system network helper in tests.
@@ -37,7 +37,7 @@ class EmbeddedTest(unittest.TestCase):
             )
         result = subprocess.run(
             [sys.executable, "-I", "-c", code, *args],
-            env={"HOME": str(self.home), "PATH": str(self.bin)},
+            env={"HOME": str(self.home), "PATH": str(self.bin), **environment},
             cwd=self.home,
             capture_output=True,
             text=True,
@@ -69,6 +69,14 @@ class EmbeddedTest(unittest.TestCase):
         self.assertFalse(self.invoke("network", "state")["available"])
         self.assertFalse(self.invoke("usage")["codex"]["available"])
         self.assertFalse(self.cache.exists())
+
+    def test_hyprland_skips_xwayland_display_controls(self):
+        self.tool("xrandr", 'open("commands", "a").write("unexpected")')
+        env = {"WAYLAND_DISPLAY": "wayland-1", "HYPRLAND_INSTANCE_SIGNATURE": "test"}
+        self.invoke("devices", "state", **env)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.invoke("devices", "gamma:DP-0:1:1:1", **env)
+        self.assertFalse(self.log.exists())
 
     def test_refresh_preview_reverts_on_cancel_and_rejects_stale_rates(self):
         self.tool(
