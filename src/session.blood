@@ -120,8 +120,8 @@ test "service events redraw only when visible icons change" {
     assert !sync_icons(mut s,DesktopStatus { level: 25, paused: 1 },false,false)
 }
 
-priv fn open_panel(args: Vec<str>) -> u8 needs { X, panel.Gtk, std.sys.Process, std.sys.Clock } {
-    panel.run(args, panel.Scripts {
+priv fn open_panel(args: Vec<str>) -> u8 needs { X, panel.Gtk, std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Env } {
+    panel.run(args, agent_plugin(), panel.Scripts {
         control: X.helper(c"control").to_str() ?? return 1
         devices: X.helper(c"devices").to_str() ?? return 1
         network: X.helper(c"network").to_str() ?? return 1

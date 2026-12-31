@@ -61,7 +61,7 @@ priv struct Controls {
     changed: u64 = 0
 }
 
-priv fn build(window: u64) -> Controls needs { Gtk } {
+priv fn build(window: u64, agents: bool) -> Controls needs { Gtk } {
     let shell = Gtk.box_new(1, 12)
     Gtk.border(shell, 16)
     Gtk.add(window, shell)
@@ -105,6 +105,12 @@ priv fn build(window: u64) -> Controls needs { Gtk } {
         Shortcut { widget: button(notifications, c"Inbox"), key: "notifications" },
         Shortcut { widget: button(notifications, c"Power"), key: "power" }
     ]
+    if agents {
+        let studio = row(body)
+        let _ = label(studio, "AGENTS", c"heading")
+        shortcuts.push(Shortcut { widget: button(studio, c"Dashboard"), key: "agent:dashboard" })
+        shortcuts.push(Shortcut { widget: button(studio, c"Decisions"), key: "agent:approvals" })
+    }
     let profiles = Gtk.expander(c"Desktop profiles")
     Gtk.add(body, profiles)
     let menu = Gtk.box_new(1, 6)

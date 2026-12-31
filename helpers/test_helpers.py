@@ -46,6 +46,20 @@ class EmbeddedTest(unittest.TestCase):
         )
         return json.loads(result.stdout) if result.stdout else None
 
+    def test_agent_shortcuts_only_open_panels(self):
+        self.tool(
+            "atria", 'with open("commands","a") as log: print(*sys.argv[1:],file=log)'
+        )
+        (self.home / ".local").mkdir()
+        (self.home / ".local/bin").symlink_to(self.bin)
+        self.invoke("devices", "agent:dashboard")
+        self.invoke("devices", "agent:approvals")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.invoke("devices", "agent:approve")
+        self.assertEqual(
+            self.log.read_text().splitlines(), ["agent dashboard", "agent approvals"]
+        )
+
     def test_no_optional_services(self):
         data = self.invoke("control", "state")
         for service in ("volume", "music", "notifications"):

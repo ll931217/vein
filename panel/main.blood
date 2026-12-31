@@ -128,7 +128,7 @@ priv fn tick(mut app: Panel) -> bool needs { Gtk, std.sys.Clock, std.sys.Process
         run_action(app.scripts, args)
         if args.starts_with("network") { app.next_network = now + 1_000_000_000 }
         else if args.starts_with("devices") {
-            if args == "devices power" || args == "devices notifications" { return false }
+            if args == "devices power" || args == "devices notifications" || args.starts_with("devices agent:") { return false }
             app.next_devices = now + 500_000_000
         }
         else { app.next_desktop = now + 200_000_000 }
@@ -189,7 +189,7 @@ priv fn loop_panel(mut app: Panel) needs { Gtk, std.sys.Clock, std.sys.Process }
     }
 }
 
-pub fn run(args: Vec<str>, move scripts: Scripts) -> u8 needs { Gtk, std.sys.Process, std.sys.Clock } {
+pub fn run(args: Vec<str>, agents: bool, move scripts: Scripts) -> u8 needs { Gtk, std.sys.Process, std.sys.Clock } {
     if args.len() > 1 { return 2 }
     let index: Option<u64> = if args.is_empty() { .None } else { .Some(std.num.parse_u64(args[0]) ?? return 2) }
     let target = output(query("get_outputs"), query("get_workspaces"), index)
@@ -206,7 +206,7 @@ pub fn run(args: Vec<str>, move scripts: Scripts) -> u8 needs { Gtk, std.sys.Pro
     Gtk.position(window, number(rect, "x").to_i32() + gap,
         number(rect, "y").to_i32() + number(rect, "height").to_i32() - h.to_i32() - dock_height - gap)
     let owner = acquire(window, text(target, "name")) ?? return 0
-    let app = Panel { scripts, owner, controls: build(window) }
+    let app = Panel { scripts, owner, controls: build(window,agents) }
     Gtk.show(window)
     loop_panel(mut app)
     0
