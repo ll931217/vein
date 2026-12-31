@@ -81,7 +81,8 @@ for mode in gaming focus; do
     timeout 5 xdotool search --sync --onlyvisible --name '^Vein$' >/dev/null
 done
 # Clicking the agent count opens the review surface, never an approval itself.
-cat > "$bin/atria" <<'SH'
+ln -s "$HOME/release" "$bin/atria"
+cat > "$HOME/release" <<'SH'
 #!/bin/sh
 echo "$*" > "$HOME/action"
 exit "${API_STATUS:-0}"

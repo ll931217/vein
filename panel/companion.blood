@@ -8,7 +8,9 @@ priv fn local(name: str) -> str needs { std.sys.Env } {
 }
 
 priv fn installed(path: str) -> bool needs { std.sys.Fs } {
-    let info = std.sys.Fs.stat(path) ?? return false
+    // Both companions install a symlink to a versioned release.
+    let target = std.sys.Fs.resolve(path) ?? return false
+    let info = std.sys.Fs.stat(target) ?? return false
     info.kind == .File && (info.mode & 0o111) != 0
 }
 
