@@ -1,0 +1,41 @@
+namespace vein
+
+@repr(C)
+@derive(Copy)
+priv struct Pointer { window: u64 = 0, x: i32 = 0, y: i32 = 0, button: u32 = 0 }
+
+@derive(std.Json)
+priv struct Space {
+    id: u64, num: u64, name: str, output: str, focused: bool, visible: bool
+}
+
+// Only normal, numbered Hyprland workspaces have positive IDs. Skip
+// special workspaces so a scratchpad never becomes a regular button.
+priv fn hypr_spaces(raw: str, layout: str) -> std.json.Value {
+    let monitors = std.json.Value.parse(layout) ?? return .Null
+    let workspaces = std.json.Value.parse(raw) ?? return .Null
+    let items: Vec<Space> = []
+    for i in 0..workspaces.len() {
+        let w = workspaces.at(i) ?? continue
+        let id = number(w,"id")
+        if id == 0 { continue }
+        let output = string(w,"monitor")
+        for j in 0..monitors.len() {
+            let m = monitors.at(j) ?? continue
+            if string(m,"name") != output { continue }
+            let visible = number(m,"workspace") == id
+            items.push(Space {id,num:id,name:"$id",output:output.clone(),visible,focused:visible && flag(m,"focused")})
+            break
+        }
+    }
+    items.sort_by { a,b => if a.id < b.id { .Less } else if a.id > b.id { .Greater } else { .Equal } }
+    std.json.Value.parse(std.json.encode(items)) ?? .Null
+}
+
+test "Hyprland distinguishes focused and visible workspaces and omits special ones" {
+    let items = hypr_spaces(r#"[{"id":4,"monitor":"DP"},{"id":-98,"monitor":"DP"},{"id":2,"monitor":"HDMI"},{"id":1,"monitor":"DP"}]"#,
+        r#"[{"name":"DP","focused":true,"workspace":4},{"name":"HDMI","workspace":2}]"#)
+    assert items.len()==3 && number(items.at(0)?,"id")==1
+    assert flag(items.at(1)?,"visible") && !flag(items.at(1)?,"focused")
+    assert flag(items.at(2)?,"focused")
+}
