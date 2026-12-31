@@ -1,23 +1,23 @@
 # VEIN
 
-Vein is the i3/X11 bar for Atria. One process owns the 26 px bottom docks, samples system resources and handles StatusNotifier items. The same executable opens the control center on demand.
+Vein is a standalone i3/X11 bar with optional Atria and x-cast integration. One process owns the 26 px bottom docks, samples system resources and handles StatusNotifier items. The same executable opens the control center on demand.
 
 ![Vein with workspace 2 selected, CPU, memory and load averages, audio, notifications, clock, tray and power](docs/screenshots/bar.png)
 
 ## Install
 
-The Linux x86-64 release includes the bar, panel, fonts and Python helpers in one executable. It runs in an i3/X11 session with D-Bus and uses shared system libraries. Install the runtime packages for your distribution first.
+The Linux x86-64 release bundles the Blood bar, panel, fonts and optional helpers in one executable. It runs in an i3/X11 session with D-Bus and uses shared system libraries. Install the runtime packages for your distribution first.
 
 **Arch Linux**
 
 ```sh
-sudo pacman -S --needed curl gtk3 libdbusmenu-gtk3 libpulse i3-wm python
+sudo pacman -S --needed curl gtk3 libdbusmenu-gtk3 libpulse i3-wm
 ```
 
 **Ubuntu 24.04**
 
 ```sh
-sudo apt install curl libgtk-3-0t64 libdbusmenu-gtk3-4 libpulse-mainloop-glib0 i3-wm python3
+sudo apt install curl libgtk-3-0t64 libdbusmenu-gtk3-4 libpulse-mainloop-glib0 i3-wm
 ```
 
 Run the [installer](install.sh) as your regular user.
@@ -55,7 +55,7 @@ bash install.sh --version v0.1.0
 | Chip / RAM stick / activity line | CPU busy percentage, memory usage and 1-, 5-, 15-minute load averages. |
 | Tray beside power on primary display | Click, middle-click, right-click or scroll, depending on the application. |
 | Speaker | Click to mute or unmute. Scroll in 5% steps. Open Menu for the exact volume. |
-| Bell | Click to open the Atria drawer. Middle-click to pause or resume alerts. Right-click to recall the last notification. Without Atria, left-click also toggles alerts. |
+| Bell | Click to open the Atria drawer. Middle-click to toggle manual Do Not Disturb. Right-click to recall the last notification. Without Atria, left-click also toggles alerts. |
 | Unread count | Open the notification drawer. Hidden when there are no unread notifications. |
 | AI count | With the [agents plugin](PLUGINS.md#agents), click for the dashboard or right-click for pending decisions. Otherwise a badge opens decisions only when some are pending. |
 | Power | Open the x-cast power menu. The icon appears when x-cast is installed. |
@@ -74,7 +74,7 @@ Expand **Audio devices, apps, Bluetooth & displays** to switch default inputs an
 
 With the **agents** plugin enabled, **Dashboard** and **Decisions** open Atria panels directly from the control center. Opening either view leaves every decision pending.
 
-**Inbox** and **Desktop profiles** use `~/.local/bin/atria`. Vein reads the unread count from `$XDG_RUNTIME_DIR/atria/unread`. **Recall** uses Dunst directly. **Power** opens the x-cast confirmation menu.
+**Toggle mic** mutes or unmutes the default input. **Recall** asks Dunst to show the last notification. **Inbox** and **Desktop profiles** require Atria. **Power** opens x-cast’s confirmation menu. Unavailable shortcuts are disabled.
 
 The panel screenshots use sample media, network and usage data and predate the expandable controls.
 
@@ -82,7 +82,13 @@ The panel screenshots use sample media, network and usage data and predate the e
 
 Edit `~/.config/vein/plugins.json` and wait up to three seconds. See [the plugin guide](PLUGINS.md) for executable plugins and module switches.
 
-## Atria state
+## Optional Atria integration
+
+Vein reads `$XDG_RUNTIME_DIR/atria/api.json` for version 1 capabilities. To check the running service, use `~/.local/bin/atria api v1 capabilities`. Vein calls `~/.local/bin/atria api v1 run` with the selected action for the notification drawer, profiles, agents, manual DND, default volume, microphone mute and media playback. Per-application volume and device selection remain local.
+
+Vein can control audio and playback directly when Atria is absent or explicitly reports that it is offline. A refused or timed-out action is never retried locally. Without Atria, Vein toggles Dunst directly. When Atria is installed or its policy files are present, only Atria can change DND. The panel uses the manual setting in `dnd.json`. The bell reflects the effective Dunst state, so it can stay paused after manual DND is disabled if a profile requires it.
+
+The optional `theme.json` accepts version 1 or a legacy file without a version. The bar and open panel follow changes to `background`, `text`, `accent` and `focus` in `#RRGGBB` format, plus `font` (Adwaita Sans, OpenMono or JetBrains Mono) and `reduced_motion`. The product mark stays red. Missing files restore Vein’s defaults.
 
 Vein follows optional files under `$XDG_RUNTIME_DIR/atria`. The maps `workspaces.json` and `apps.json` associate workspace numbers with display names and focused application classes. Hold Super to show empty slots from 1 to 10 on the focused display. The bar keeps i3’s workspace identities and output assignments. Install a Nerd Font for application glyphs.
 
@@ -91,6 +97,7 @@ The `profile` file selects the bar layout. Gaming keeps your configured modules 
 ## Desktop integrations
 
 - Audio uses PulseAudio or PipeWire’s PulseAudio server. Install `wpctl` or `pactl` for controls, Dunst for notifications and `playerctl` for media.
+- Python 3 enables the optional device, network and usage helpers. The bar, desktop status, playback and default audio controls work without it.
 - Optional hardware controls use `pactl`, `bluetoothctl`, `xrandr`, `zenity` for refresh confirmation, `ddcutil` for hardware brightness and `nvidia-smi` for GPU load.
 - Network controls integrate with iwd and iwgtk. Switching preferences requires `pkexec` and the optional `/usr/local/libexec/eww-network-preference` helper. Vein can display network status without it.
 - Usage data comes from the Codex CLI and a compatible Claude status-line cache at `~/.cache/eww-usage/claude.json`. Vein runs independently of Eww and Quickshell.

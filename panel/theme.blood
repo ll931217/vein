@@ -19,6 +19,9 @@ priv fn rgb_value(data: std.json.Value, key: str, fallback: u32) -> u32 {
 
 pub fn palette(raw: str) -> Palette {
     let data = std.json.Value.parse(raw) ?? return Palette {}
+    if (try data.get("version")) is .Ok(version) {
+        if (version.as_u64() ?? 0) != 1 { return Palette {} }
+    }
     let base = Palette {}
     Palette {
         background: rgb_value(data,"background",base.background)
@@ -58,10 +61,7 @@ priv fn overrides(p: Palette) -> str {
 }
 
 pub fn runtime_theme() -> str needs { std.sys.Fs, std.sys.Env } {
-    let dir = std.sys.Env.var("XDG_RUNTIME_DIR") ?? return ""
-    if !dir.starts_with("/") { return "" }
-    let bytes = std.sys.Fs.read_regular_bounded_nofollow("$dir/atria/theme.json",16384) ?? return ""
-    bytes.to_str() ?? ""
+    desktop_file("theme.json")
 }
 
 priv fn reload_theme(sheet: u64, mut previous: str) needs { Gtk, std.sys.Fs, std.sys.Env } {
@@ -84,4 +84,11 @@ test "reject malformed colors and untrusted font syntax independently" {
 test "motion preference and supported font apply without changing the brand" {
     let rules = overrides(palette(r#"{"font":"Adwaita Sans","reduced_motion":true}"#))
     assert rules.contains("transition: none") && rules.contains("Adwaita Sans") && rules.contains("Anton")
+}
+
+test "versioned themes accept v1 and preserve unversioned installations" {
+    assert palette(r#"{"version":1,"font":"OpenMono"}"#).font == "OpenMono"
+    assert palette(r#"{"font":"OpenMono"}"#).font == "OpenMono"
+    assert palette(r#"{"version":2,"font":"OpenMono"}"#).font.is_empty()
+    assert palette(r#"{"version":null,"font":"OpenMono"}"#).font.is_empty()
 }

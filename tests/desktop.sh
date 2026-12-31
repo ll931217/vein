@@ -138,6 +138,18 @@ check_click 1069 1 "osd volume mute"
 check_click 1069 4 "osd volume up"
 check_click 1069 5 "osd volume down"
 rm "$profile"
+# With no Python on PATH the panel and its native status controls still open.
+ln -s "$(command -v i3-msg)" "$bin/i3-msg"
+ln -s "$(command -v date)" "$bin/date"
+# Recent GTK builds sandbox their image decoder with Bubblewrap.
+if command -v bwrap >/dev/null; then ln -s "$(command -v bwrap)" "$bin/bwrap"; fi
+timeout 15 env PATH="$bin" "$bin/vein" panel &
+panel_pid=$!
+timeout 8 xdotool search --sync --onlyvisible --name '^Vein Control Center$' >/dev/null
+sleep .5
+kill -0 "$panel_pid"
+timeout 5 "$bin/vein-panel"
+wait "$panel_pid"
 # Verify Menu can launch the same executable, including from an arbitrary cwd.
 xdotool mousemove 100 1010 click 1
 timeout 8 xdotool search --sync --onlyvisible --name '^Vein Control Center$' >/dev/null

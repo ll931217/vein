@@ -18,7 +18,7 @@ to add a date label after the resource monitor.
 
 ## Agents
 
-With Atria installed, add `"agents"` to your existing plugin list. To keep the resource monitor and add the agent controls, use this configuration.
+With Atria running and advertising the `agent` action, add `"agents"` to your existing plugin list. To keep the resource monitor and add the agent controls, use this configuration.
 
 ```json
 {
@@ -28,7 +28,7 @@ With Atria installed, add `"agents"` to your existing plugin list. To keep the r
 
 The control stays beside the bell, including in Focus mode. In `AI 2 · 3 pending`, two agents are working and three decisions need attention. Click for the dashboard or right-click for pending decisions. Both views are available at zero. Open the control center to find the same **Dashboard** and **Decisions** buttons under **Agents**. Reopen the control center after changing the configuration.
 
-Vein reads `agents` and `attention` under `$XDG_RUNTIME_DIR/atria`. Counts above 99 display as `99+`. The plugin replaces the pending-only badge. It calls `~/.local/bin/atria agent dashboard` or `~/.local/bin/atria agent approvals` only when clicked.
+Vein reads `agents` and `attention` under `$XDG_RUNTIME_DIR/atria`. Counts above 99 display as `99+`. The plugin replaces the pending-only badge. It calls `~/.local/bin/atria api v1 run agent dashboard` or `~/.local/bin/atria api v1 run agent approvals` only when clicked. The badge hides when the client or v1 capability is missing.
 
 ## Resource monitor
 
