@@ -13,8 +13,22 @@ to add a date label after the resource monitor.
 ```
 
 - **disabled** hides named controls. Choose from `workspaces`, `audio`, `alerts`, `clock`, `tray` and `power`.
-- **plugins** lists labels in the order they should appear. An empty list hides all plugin labels. Omitting the list restores the resource monitor.
+- **plugins** lists modules. Passive labels follow the configured order. An empty list hides all plugin labels. Omitting the list restores the resource monitor.
 - Vein reads at most 16 KiB of JSON and considers the first 12 entries. Missing or invalid JSON restores the defaults.
+
+## Agents
+
+With Atria installed, add `"agents"` to your existing plugin list. To keep the resource monitor and add the agent controls, use this configuration.
+
+```json
+{
+  "plugins": ["resources", "agents"]
+}
+```
+
+The control stays beside the bell, including in Focus mode. In `AI 2 · 3 pending`, two agents are working and three decisions need attention. Click for the dashboard or right-click for pending decisions. Both views are available at zero. Open the control center to find the same **Dashboard** and **Decisions** buttons under **Agents**. Reopen the control center after changing the configuration.
+
+Vein reads `agents` and `attention` under `$XDG_RUNTIME_DIR/atria`. Counts above 99 display as `99+`. The plugin replaces the pending-only badge. It calls `~/.local/bin/atria agent dashboard` or `~/.local/bin/atria agent approvals` only when clicked.
 
 ## Resource monitor
 

@@ -55,9 +55,9 @@ bash install.sh --version v0.1.0
 | Chip / RAM stick / activity line | CPU busy percentage, memory usage and 1-, 5-, 15-minute load averages. |
 | Tray beside power on primary display | Click, middle-click, right-click or scroll, depending on the application. |
 | Speaker | Click to mute or unmute. Scroll in 5% steps. Open Menu for the exact volume. |
-| Bell | Click to pause or resume. Right-click to recall the last notification. |
+| Bell | Click to open the Atria drawer. Middle-click to pause or resume alerts. Right-click to recall the last notification. Without Atria, left-click also toggles alerts. |
 | Unread count | Open the notification drawer. Hidden when there are no unread notifications. |
-| AI count | Open pending agent approvals. This badge appears when Atria reports a positive count in `$XDG_RUNTIME_DIR/atria/attention`. |
+| AI count | With the [agents plugin](PLUGINS.md#agents), click for the dashboard or right-click for pending decisions. Otherwise a badge opens decisions only when some are pending. |
 | Power | Open the x-cast power menu. The icon appears when x-cast is installed. |
 
 A red cross marks muted audio. A slashed red bell means notifications are paused. Dim icons indicate an unavailable service.
@@ -71,6 +71,8 @@ Press **Super+B** or click **MENU** to open the panel. Scroll down for Codex and
 | ![Playback buttons, volume slider, notification controls and network preferences](docs/screenshots/controls.png) | ![Codex and Claude usage bars, reset times and monthly calendar](docs/screenshots/usage.png) |
 
 Expand **Audio devices, apps, Bluetooth & displays** to switch default inputs and outputs, adjust individual streams, connect paired devices and preview refresh rates. The panel reads devices when expanded. A refresh change reverts unless confirmed within 12 seconds. Brightness presets and warm colour use XRandR gamma adjustments, which can replace custom colour calibration.
+
+With the **agents** plugin enabled, **Dashboard** and **Decisions** open Atria panels directly from the control center. Opening either view leaves every decision pending.
 
 **Inbox** and **Desktop profiles** use `~/.local/bin/atria`. Vein reads the unread count from `$XDG_RUNTIME_DIR/atria/unread`. **Recall** uses Dunst directly. **Power** opens the x-cast confirmation menu.
 
