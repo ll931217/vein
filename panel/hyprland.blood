@@ -1,0 +1,65 @@
+namespace panel
+
+pub fn wayland() -> bool needs { std.sys.Env } {
+    !(std.sys.Env.var("WAYLAND_DISPLAY") ?? "").is_empty() &&
+    !(std.sys.Env.var("HYPRLAND_INSTANCE_SIGNATURE") ?? "").is_empty()
+}
+
+@derive(std.Json,Copy)
+priv struct Rect { x: i64, y: i64, width: u64, height: u64 }
+@derive(std.Json)
+priv struct Output {
+    name: str, active: bool = true, primary: bool = false, focused: bool, rect: Rect
+    workspace: u64
+}
+
+// A transformed Hyprland mode has physical dimensions. Layer-shell and
+// GDK positions are in logical pixels, including rotations and negative x.
+priv fn normalized(monitors: std.json.Value) -> str {
+    let items: Vec<Output> = []
+    for i in 0..monitors.len() {
+        let m = monitors.at(i) ?? continue
+        if flag(m,"disabled") || !text(m,"mirrorOf").is_empty() && text(m,"mirrorOf") != "none" { continue }
+        let scale = field(m,"scale").as_f64() ?? 1.0
+        if scale < 0.1 || scale > 8.0 { continue }
+        let rotated = number(m,"transform") % 2 == 1
+        let w = number(m,if rotated { "height" } else { "width" })
+        let h = number(m,if rotated { "width" } else { "height" })
+        if w == 0 || h == 0 || w > 65535 || h > 65535 { continue }
+        let rect = Rect {
+            x:field(m,"x").as_i64() ?? 0, y:field(m,"y").as_i64() ?? 0,
+            width:(w.to_f64()/scale+0.5).to_u64(), height:(h.to_f64()/scale+0.5).to_u64()
+        }
+        items.push(Output {name:text(m,"name"), focused:flag(m,"focused"), rect,
+            workspace:number(field(m,"activeWorkspace"),"id")})
+    }
+    if !items.is_empty() {
+        let primary = 0u64
+        for i in 0..items.len() {
+            if items[i].rect.width > items[primary].rect.width { primary = i }
+        }
+        items[primary].primary = true
+    }
+    std.json.encode(items)
+}
+
+pub fn monitors() -> str needs { std.sys.Process } {
+    let raw = read_tool("hyprctl",["-j","monitors"])
+    normalized(std.json.Value.parse(raw) ?? return "")
+}
+
+pub fn launch_panel(index: u64) needs { Gtk, std.sys.Process } {
+    let cmd = std.sys.command("/proc/self/exe")
+    cmd.args = ["panel","$index"]
+    launch(move cmd)
+}
+
+test "Hyprland logical geometry, rotation and preferred tray monitor" {
+    let raw = std.json.Value.parse(r#"[{"name":"HDMI","width":1920,"height":1080,"transform":1,"x":-1080},{"name":"DP","width":3840,"height":2160,"scale":1.5,"focused":true,"activeWorkspace":{"id":4}},{"name":"off","disabled":true}]"#)?
+    let list = std.json.Value.parse(normalized(raw))?
+    assert list.len()==2
+    let hdmi = field(list.at(0)?,"rect")
+    assert number(hdmi,"width")==1080 && (field(hdmi,"x").as_i64() ?? 0) == -1080
+    let dp = list.at(1)?
+    assert number(field(dp,"rect"),"width")==2560 && flag(dp,"primary") && number(dp,"workspace")==4
+}

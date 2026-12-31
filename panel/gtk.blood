@@ -1,7 +1,10 @@
 namespace panel
 
-// GTK3 on Linux/X11. All child widgets are borrowed from their containers.
+// GTK3 on Linux. All child widgets are borrowed from their containers.
 pub extern service Gtk {
+    fn start_layer(panel: i32, output: std.ffi.CStr) -> i32 = "vein_layer_start"
+    fn bind_layer(window: u64, x: i32, y: i32, panel: i32, height: i32) -> i32 = "vein_layer_bind"
+    fn closed() -> i32 = "vein_layer_closed"
     fn canvas(format: i32, w: i32, h: i32) -> u64 = "cairo_image_surface_create"
     fn release_canvas(canvas: u64) = "cairo_surface_destroy"
     fn pen(canvas: u64) -> u64 = "cairo_create"
@@ -72,8 +75,8 @@ pub extern service Gtk {
 @c_fn("panel_reaped")
 pub fn reaped(_pid: u32, _status: i32, _data: u64) {}
 
-priv fn theme() -> bool needs { Gtk } {
-    Gtk.backends(c"x11")
+priv fn theme(native: bool) -> bool needs { Gtk } {
+    Gtk.backends(if native { c"wayland" } else { c"x11" })
     if Gtk.init(0, 0) == 0 { return false }
     let sheet = Gtk.css()
     defer Gtk.release(sheet)

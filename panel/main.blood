@@ -19,7 +19,7 @@ priv fn output(outputs: std.json.Value, workspaces: std.json.Value, index: Optio
     for i in 0..outputs.len() {
         let item = outputs.at(i) ?? continue
         if !flag(item, "active") { continue }
-        if index == .Some(n) || (index.is_none() && text(item, "name") == focused) { return item }
+        if index == .Some(n) || (index.is_none() && (flag(item,"focused") || text(item, "name") == focused)) { return item }
         if n == 0 || flag(item, "primary") { fallback = item.clone() }
         n += 1
     }
@@ -133,7 +133,10 @@ priv struct Panel {
 
 priv fn tick(mut app: Panel) -> bool needs { Gtk, std.sys.Clock, std.sys.Process, std.sys.Env, std.sys.Fs } {
     while Gtk.pending() != 0 { let _ = Gtk.iterate(0) }
-    if clicked(app.controls.close) || Gtk.owner(app.owner.display, app.owner.atom) != app.owner.xid { return false }
+    if clicked(app.controls.close) { return false }
+    if app.owner.display == 0 {
+        if Gtk.closed() != 0 { return false }
+    } else if Gtk.owner(app.owner.display, app.owner.atom) != app.owner.xid { return false }
     let now = std.sys.Clock.now()
     if now >= app.next_theme {
         reload_theme(app.sheet,mut app.theme_data)
@@ -210,12 +213,21 @@ priv fn loop_panel(mut app: Panel) needs { Gtk, std.sys.Clock, std.sys.Process, 
 pub fn run(args: Vec<str>, agents: bool, move scripts: Scripts) -> u8 needs { Gtk, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     if args.len() > 1 { return 2 }
     let index: Option<u64> = if args.is_empty() { .None } else { .Some(std.num.parse_u64(args[0]) ?? return 2) }
-    let target = output(query("get_outputs"), query("get_workspaces"), index)
-    if !target.is_object() || !theme() { return 1 }
+    let native = wayland()
+    let target = if native { output(std.json.Value.parse(monitors()) ?? return 1,.Null,index) }
+        else { output(query("get_outputs"), query("get_workspaces"), index) }
+    if !target.is_object() || !theme(native) { return 1 }
+    if native {
+        provide { std.mem.Arena } {
+            let status = Gtk.start_layer(1,std.ffi.CStr.from_str(text(target,"name")) ?? return 1)
+            if status < 0 { return 1 }
+            if status == 0 { return 0 }
+        }
+    }
     let sheet = Gtk.css()
     defer Gtk.release(sheet)
     Gtk.apply(Gtk.screen(),sheet,801)
-    let window = Gtk.window(1)
+    let window = Gtk.window(if native { 0 } else { 1 })
     defer Gtk.destroy(window)
     Gtk.title(window, c"Vein Control Center")
     let rect = field(target, "rect")
@@ -224,9 +236,16 @@ pub fn run(args: Vec<str>, agents: bool, move scripts: Scripts) -> u8 needs { Gt
     Gtk.size(window, w.to_i32(), h.to_i32())
     let dock_height = 26i32
     let gap = 8i32
-    Gtk.position(window, number(rect, "x").to_i32() + gap,
-        number(rect, "y").to_i32() + number(rect, "height").to_i32() - h.to_i32() - dock_height - gap)
-    let owner = acquire(window, text(target, "name")) ?? return 0
+    let owner = if native {
+        let x = field(rect,"x").as_i64() ?? return 1
+        let y = field(rect,"y").as_i64() ?? return 1
+        if Gtk.bind_layer(window,x.to_i32(),y.to_i32(),1,dock_height) <= 0 { return 1 }
+        Owner {display:0,atom:0,xid:0}
+    } else {
+        Gtk.position(window, number(rect, "x").to_i32() + gap,
+            number(rect, "y").to_i32() + number(rect, "height").to_i32() - h.to_i32() - dock_height - gap)
+        acquire(window, text(target, "name")) ?? return 0
+    }
     let app = Panel { scripts, owner, sheet, controls: build(window,agents) }
     reload_theme(sheet,mut app.theme_data)
     Gtk.show(window)
