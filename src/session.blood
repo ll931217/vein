@@ -20,21 +20,27 @@ test "change workspace without remapping docks" {
     assert a != geometry(r#"[{"name":"DP","active":true,"rect":{"width":2560}}]"#)
 }
 
-priv fn click(b: Bar, index: u64, event: [u8]) needs { Tray, panel.Gtk, std.sys.Process, std.sys.Fs, std.sys.Env } {
-    let x = std.bytes.load_i32_le(event,64)
-    let y = std.bytes.load_i32_le(event,68)
+priv fn focus_workspace(id: u64, create: bool) needs { std.sys.Process, std.sys.Env } {
+    if panel.wayland() {
+        let _ = query("hyprctl",["dispatch","hl.dsp.focus({ workspace = $id })"])
+    } else {
+        let _ = query("i3-msg",[if create { "workspace number $id" } else { "[con_id=$id] focus" }])
+    }
+}
+
+priv fn click(b: Bar, index: u64, x: i32, y: i32, mouse: u32, root_x: i32, root_y: i32)
+    needs { Tray, panel.Gtk, std.sys.Process, std.sys.Fs, std.sys.Env } {
     if y < 0 || y >= BAR_HEIGHT { return }
-    let mouse = std.bytes.load_u32_le(event,84)
     for t in b.hits {
         if !contains(t,x) { continue }
         if t.key == "tray" {
-            tray_click(x-t.x,mouse,std.bytes.load_i32_le(event,72),std.bytes.load_i32_le(event,76))
+            tray_click(x-t.x,mouse,root_x,root_y)
         } else if t.key == "audio" {
             let op = match mouse { 1 => "mute", 4 => "up", 5 => "down", _ => return }
             panel.dispatch("osd volume $op")
         } else if t.key.starts_with("new:") {
             let n = std.num.parse_u64(t.key[4..t.key.len()]) ?? return
-            if mouse == 1 { let _ = query("i3-msg",["workspace number $n"]) }
+            if mouse == 1 { focus_workspace(n,true) }
         } else if t.key == "agents" {
             let op = match mouse { 1 => "dashboard", 3 => "approvals", _ => return }
             panel.dispatch("agent $op")
@@ -54,6 +60,7 @@ priv fn click(b: Bar, index: u64, event: [u8]) needs { Tray, panel.Gtk, std.sys.
             panel.dispatch(op)
         } else if t.key == "panel" || (t.key == "launcher" && (mouse == 3 || !panel.launcher())) {
             if mouse == 1 || mouse == 3 {
+                if panel.wayland() { panel.launch_panel(index); return }
                 let (pid, _) = std.sys.Fs.temp_seed("vein")
                 let _ = query("i3-msg",["exec --no-startup-id /proc/$pid/exe panel $index"])
             }
@@ -64,7 +71,7 @@ priv fn click(b: Bar, index: u64, event: [u8]) needs { Tray, panel.Gtk, std.sys.
             let id = if mouse == 1 { std.num.parse_u64(t.key) ?? return }
                 else if (mouse == 4 || mouse == 5) && b.ids.len() > 1 { b.ids[step(b.active,b.ids.len(),mouse==4)] }
                 else { return }
-            let _ = query("i3-msg",["[con_id=$id] focus"])
+            focus_workspace(id,false)
         }
         return
     }
@@ -146,17 +153,26 @@ pub fn main() -> u8 {
         let program = cmdline.split("\0")[0]
         if program == "vein-panel" || program.ends_with("/vein-panel") { return open_panel(args) }
         if !args.is_empty() { std.sys.Stdio.eprintln("See vein --help"); return 2 }
-        let d = X.open(0)
-        if d == 0 { std.sys.Stdio.eprintln("Vein requires an X11 display"); return 1 }
-        defer { let _ = X.close(d) }
-        if !single_instance(d) { return 0 }
+        let native = panel.wayland()
+        let d = if native { 0u64 } else { X.open(0) }
+        defer { if d != 0 { let _ = X.close(d) } }
+        if native {
+            panel.Gtk.backends(c"wayland")
+            if panel.Gtk.init(0,0) == 0 { return 1 }
+            let status = panel.Gtk.start_layer(0,c"")
+            if status < 0 { return 1 }
+            if status == 0 { return 0 }
+        } else {
+            if d == 0 { std.sys.Stdio.eprintln("Vein requires an X11 display or Hyprland"); return 1 }
+            if !single_instance(d) { return 0 }
+            let _ = X.select(d,X.root(d),4194304)
+        }
         Monitor.start()
         let show_audio = false
         let show_alerts = false
-        let modifiers = X.modifiers(d).to_u32()
-        let current = X.atom(d,c"_NET_CURRENT_DESKTOP",0)
-        let desktops = X.atom(d,c"_NET_DESKTOP_NAMES",0)
-        let _ = X.select(d,X.root(d),4194304)
+        let modifiers = if native { 0u32 } else { X.modifiers(d).to_u32() }
+        let current = if native { 0u64 } else { X.atom(d,c"_NET_CURRENT_DESKTOP",0) }
+        let desktops = if native { 0u64 } else { X.atom(d,c"_NET_DESKTOP_NAMES",0) }
         let bars: Vec<Bar> = []
         let state = State {}
         let theme_data = ""
@@ -168,8 +184,21 @@ pub fn main() -> u8 {
         let bytes = Vec.zeroed_u8(192)
         loop {
             let redraw = tray_update()
-            let refresh = false
-            while X.pending(d) > 0 {
+            let refresh = native && X.wl_changed() != 0
+            if native {
+                let pointer = Pointer {}
+                while X.wl_next(mut pointer) != 0 {
+                    for i in 0..bars.len() {
+                        if bars[i].win != pointer.window { continue }
+                        bars[i].pointer = pointer.x
+                        if pointer.button != 0 {
+                            click(bars[i],i,pointer.x,pointer.y,pointer.button,pointer.x,pointer.y)
+                        }
+                        redraw = true
+                    }
+                }
+            }
+            while !native && X.pending(d) > 0 {
                 let _ = X.next(d,mut bytes.items.slice_mut(0,192))
                 let event = bytes.view_of()
                 let kind = std.bytes.load_u32_le(event,0)
@@ -190,7 +219,8 @@ pub fn main() -> u8 {
                 for i in 0..bars.len() {
                     if bars[i].win != window { continue }
                     if kind == 5 {
-                        click(bars[i],i,event)
+                        click(bars[i],i,std.bytes.load_i32_le(event,64),std.bytes.load_i32_le(event,68),
+                            std.bytes.load_u32_le(event,84),std.bytes.load_i32_le(event,72),std.bytes.load_i32_le(event,76))
                     }
                     if kind == 6 { bars[i].pointer = std.bytes.load_i32_le(event,64) }
                     if kind == 8 { bars[i].pointer = -1 }
@@ -215,10 +245,10 @@ pub fn main() -> u8 {
                 hidden = profile == "presentation"
                 if hidden {
                     if !bars.is_empty() {
-                        for b in bars { let _ = X.destroy(d,b.win) }
+                        destroy(d,bars)
                         bars.clear()
                         layout = ""
-                        let _ = X.flush(d)
+                        if !native { let _ = X.flush(d) }
                     }
                     started = now
                 } else {
@@ -229,14 +259,14 @@ pub fn main() -> u8 {
                 std.sys.Clock.sleep(std.time.millis(64))
                 continue
             }
-            if sample {
-                let raw = query("i3-msg",["-t","get_outputs"])
+            let monitors = if native && (sample || refresh) { panel.monitors() } else { "" }
+            if sample || (native && refresh) {
+                let raw = if native { monitors.clone() } else { query("i3-msg",["-t","get_outputs"]) }
                 let key = geometry(raw)
-                if !key.is_empty() && key != layout {
-                    outputs(d,mut bars,raw)
+                if !key.is_empty() && key != layout && outputs(d,mut bars,raw) {
                     layout = move key
                 }
-                if bars.is_empty() && now-started > 5_000_000_000 { std.sys.Stdio.eprintln("Vein could not find an active i3 output"); return 1 }
+                if bars.is_empty() && now-started > 5_000_000_000 { std.sys.Stdio.eprintln("Vein could not find an active output"); return 1 }
                 show_audio = enabled("audio")
                 show_alerts = enabled("alerts")
                 refresh = true
@@ -259,7 +289,10 @@ pub fn main() -> u8 {
                 redraw = true
             }
             if refresh {
-                if (try std.json.Value.parse(query("i3-msg",["-t","get_workspaces"]))) is .Ok(value) {
+                if native {
+                    let values = hypr_spaces(query("hyprctl",["-j","workspaces"]),monitors)
+                    if values != .Null { state.spaces = move values }
+                } else if (try std.json.Value.parse(query("i3-msg",["-t","get_workspaces"]))) is .Ok(value) {
                     state.spaces = move value
                 }
                 redraw = true
@@ -268,7 +301,7 @@ pub fn main() -> u8 {
                 provide { std.mem.Arena } {
                     for b in mut bars { render(d,mut b,state) }
                 }
-                let _ = X.flush(d)
+                if !native { let _ = X.flush(d) }
             }
             std.sys.Clock.sleep(std.time.millis(32))
         }

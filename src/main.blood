@@ -6,6 +6,7 @@ priv struct Bar {
     name: str
     width: i32
     primary: bool
+    native: bool
     pointer: i32 = -1
     hits: Vec<Target> = []
     ids: Vec<u64> = []
@@ -44,8 +45,14 @@ priv fn flag(v: std.json.Value, key: str) -> bool { field(v,key).as_bool() ?? fa
 priv fn number(v: std.json.Value, key: str) -> u64 { field(v,key).as_u64() ?? 0 }
 priv fn string(v: std.json.Value, key: str) -> str { field(v,key).as_str() ?? "" }
 
-priv fn outputs(d: u64, mut bars: Vec<Bar>, raw: str) needs { X } {
-    let values = std.json.Value.parse(raw) ?? return
+priv fn destroy(d: u64, bars: Vec<Bar>) needs { X } {
+    for b in bars {
+        if d == 0 { X.wl_destroy(b.win) } else { let _ = X.destroy(d,b.win) }
+    }
+}
+
+priv fn outputs(d: u64, mut bars: Vec<Bar>, raw: str) -> bool needs { X } {
+    let values = std.json.Value.parse(raw) ?? return false
     let fresh: Vec<Bar> = []
     let primary = false
     for i in 0..values.len() {
@@ -57,14 +64,20 @@ priv fn outputs(d: u64, mut bars: Vec<Bar>, raw: str) needs { X } {
         let x = number(r,"x")
         let y = number(r,"y")
         if w < 1 || h < BAR_HEIGHT.to_u64() || w+x > 65535 || h+y > 65535 { continue }
-        let win = dock(d,x.to_i32(),(y+h-BAR_HEIGHT.to_u64()).to_i32(),w.to_i32())
+        let win = if d == 0 {
+            let left = field(r,"x").as_i64() ?? continue
+            let top = field(r,"y").as_i64() ?? continue
+            X.wl_bar(left.to_i32(),top.to_i32(),w.to_i32(),BAR_HEIGHT)
+        } else { dock(d,x.to_i32(),(y+h-BAR_HEIGHT.to_u64()).to_i32(),w.to_i32()) }
+        if win == 0 { destroy(d,fresh); return false }
         primary = primary || flag(item,"primary")
-        fresh.push(Bar { win, name: string(item,"name"), width: w.to_i32(), primary: flag(item,"primary") })
+        fresh.push(Bar { win, native: d == 0, name: string(item,"name"), width: w.to_i32(), primary: flag(item,"primary") })
     }
-    if fresh.is_empty() { return }
+    if fresh.is_empty() { return false }
     if !primary { fresh[0].primary = true }
-    for b in bars { let _ = X.destroy(d,b.win) }
+    destroy(d,bars)
     bars = move fresh
+    true
 }
 
 priv fn contains(t: Target, x: i32) -> bool { x >= t.x && x < t.x+t.w }
@@ -140,7 +153,7 @@ priv fn readings(c: u64, left: i32, right: i32, output: str, stats: Vec<Reading>
     for width in widths { total += width }
     let first = std.num.max(left+8,right-total)
     let start = first
-    let info = "i3 / $output"
+    let info = output.clone()
     let width = reading_width(info)
     if start-left >= width+8 {
         if left > WORKSPACE_START { divider(c,left+2) }
@@ -174,7 +187,8 @@ priv fn spaces(c: u64, mut b: Bar, state: State, end: i32) -> i32 needs { X, std
     }
     if entries.is_empty() { return x }
     let empty: Vec<u64> = []
-    if focused && state.reveal {
+    // Wayland doesn't grant the bar a global key-state listener.
+    if (focused && state.reveal) || (b.native && b.pointer >= WORKSPACE_START && b.pointer < end) {
         for n in 1..=10 {
             if !occupied.contains(n) && !string(state.names,"$n").is_empty() { empty.push(n) }
         }
@@ -206,7 +220,8 @@ priv fn spaces(c: u64, mut b: Bar, state: State, end: i32) -> i32 needs { X, std
 }
 
 priv fn render(d: u64, mut b: Bar, s: State) needs { X, Tray, std.mem.Arena } {
-    let surface = X.surface(d,b.win,X.visual(d,X.screen(d)),b.width,BAR_HEIGHT)
+    let surface = if d == 0 { X.wl_buffer(b.win) }
+        else { X.surface(d,b.win,X.visual(d,X.screen(d)),b.width,BAR_HEIGHT) }
     defer X.finish(surface)
     let c = X.context(surface)
     defer X.release(c)
@@ -265,7 +280,8 @@ priv fn render(d: u64, mut b: Bar, s: State) needs { X, Tray, std.mem.Arena } {
     }
     if !s.stats.is_empty() { right = separate(c,right,b.width) }
     let left = if s.workspaces { spaces(c,mut b,s,std.num.max(WORKSPACE_START+28,right-340)) } else { WORKSPACE_START }
-    readings(c,left,right,b.name,s.stats,s.palette.ink)
+    let desktop = if d == 0 { "Hyprland" } else { "i3" }
+    readings(c,left,right,"$desktop / ${b.name}",s.stats,s.palette.ink)
     X.source(c)
     X.paint(c)
 }

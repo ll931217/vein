@@ -352,11 +352,14 @@ void vein_tray_paint(cairo_t *ctx, int index, int x, int y) {
     cairo_restore(ctx);
 }
 
+extern GdkWindow *vein_wayland_anchor(void);
+
 void vein_tray_activate(int index, const char *action, int x, int y, int delta) {
     Item *i = slot(index);
     if (!i) return;
     if (i->menu && (!strcmp(action, "ContextMenu") || (i->menu_only && !strcmp(action, "Activate")))) {
-        GdkWindow *root = gdk_get_default_root_window();
+        GdkWindow *root = vein_wayland_anchor();
+        if (!root) root = gdk_get_default_root_window();
         GdkRectangle anchor = {x, y, 1, 1};
         GdkEvent *event = gdk_event_new(GDK_BUTTON_PRESS);
         event->button.window = g_object_ref(root);

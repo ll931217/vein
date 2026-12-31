@@ -2,9 +2,14 @@ namespace panel
 
 // Recheck installed clients and the advertised actions for each dispatch.
 // Never resolve a runtime-supplied path or execute an action from the manifest.
-priv fn local(name: str) -> str needs { std.sys.Env } {
+priv fn local(name: str) -> str needs { std.sys.Env, std.sys.Fs } {
     let home = std.sys.Env.var("HOME") ?? return ""
-    if home.starts_with("/") { "$home/.local/bin/$name" } else { "" }
+    if !home.starts_with("/") { return "" }
+    if wayland() {
+        let path = "$home/.local/lib/atria-wayland/bin/$name"
+        if installed(path) { return path }
+    }
+    "$home/.local/bin/$name"
 }
 
 priv fn installed(path: str) -> bool needs { std.sys.Fs } {
