@@ -37,8 +37,8 @@ fetch_release() {
 runtime_help() {
     cat >&2 <<'HELP'
 Vein could not start. Check the loader error above and your system libraries.
-  Arch Linux:     sudo pacman -S --needed gtk3 libdbusmenu-gtk3 libpulse i3-wm python
-  Ubuntu 24.04:   sudo apt install libgtk-3-0t64 libdbusmenu-gtk3-4 libpulse-mainloop-glib0 i3-wm python3
+  Arch Linux:     sudo pacman -S --needed gtk3 libdbusmenu-gtk3 libpulse i3-wm
+  Ubuntu 24.04:   sudo apt install libgtk-3-0t64 libdbusmenu-gtk3-4 libpulse-mainloop-glib0 i3-wm
 For other distributions, install equivalent packages or build from source.
 HELP
     exit 1
@@ -106,7 +106,7 @@ HELP
         printf 'Install i3 (i3-wm) to use Vein on X11.\n' >&2
     fi
     if ! command -v python3 >/dev/null; then
-        printf 'Install Python 3 for control center integrations.\n' >&2
+        printf 'Python 3 is optional for device, network and usage integrations.\n' >&2
     fi
     cat <<'HELP'
 Start Vein in your i3 session with ~/.local/bin/vein.

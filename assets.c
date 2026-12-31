@@ -16,7 +16,6 @@
     !__has_include("assets/fonts/openmono-kinky-400.ttf") || \
     !__has_include("assets/fonts/anton-OFL.txt") || \
     !__has_include("assets/fonts/OpenMono-OFL.txt") || \
-    !__has_include("helpers/control.py") || \
     !__has_include("helpers/devices.py") || \
     !__has_include("helpers/network.py") || \
     !__has_include("helpers/usage.py")
@@ -36,7 +35,6 @@ ASSET(brand, FILE_BYTES("assets/fonts/openmono-brand-700.ttf"));
 ASSET(kinky, FILE_BYTES("assets/fonts/openmono-kinky-400.ttf"));
 ASSET(licenses, FILE_BYTES("assets/fonts/anton-OFL.txt") ".byte 10\n"
                 FILE_BYTES("assets/fonts/OpenMono-OFL.txt"));
-ASSET(control_py, FILE_BYTES("helpers/control.py"));
 ASSET(devices_py, FILE_BYTES("helpers/devices.py"));
 ASSET(network_py, FILE_BYTES("helpers/network.py"));
 ASSET(usage_py, FILE_BYTES("helpers/usage.py"));
@@ -46,7 +44,6 @@ const char *vein_assets_licenses(void) {
 }
 
 const char *vein_assets_helper(const char *name) {
-    if (!strcmp(name, "control")) return control_py;
     if (!strcmp(name, "devices")) return devices_py;
     if (!strcmp(name, "network")) return network_py;
     if (!strcmp(name, "usage")) return usage_py;

@@ -46,24 +46,26 @@ class EmbeddedTest(unittest.TestCase):
         )
         return json.loads(result.stdout) if result.stdout else None
 
-    def test_agent_shortcuts_only_open_panels(self):
-        self.tool(
-            "atria", 'with open("commands","a") as log: print(*sys.argv[1:],file=log)'
-        )
+    def test_device_helper_cannot_dispatch_desktop_commands(self):
+        for tool in ("atria", "x-cast"):
+            self.tool(tool, 'open("commands", "a").write("unexpected")')
         (self.home / ".local").mkdir()
         (self.home / ".local/bin").symlink_to(self.bin)
-        self.invoke("devices", "agent:dashboard")
-        self.invoke("devices", "agent:approvals")
-        with self.assertRaises(subprocess.CalledProcessError):
-            self.invoke("devices", "agent:approve")
-        self.assertEqual(
-            self.log.read_text().splitlines(), ["agent dashboard", "agent approvals"]
-        )
+        for command in (
+            "agent:dashboard",
+            "agent:approve",
+            "notifications",
+            "power",
+            "focus",
+        ):
+            with (
+                self.subTest(command=command),
+                self.assertRaises(subprocess.CalledProcessError),
+            ):
+                self.invoke("devices", command)
+        self.assertFalse(self.log.exists())
 
     def test_no_optional_services(self):
-        data = self.invoke("control", "state")
-        for service in ("volume", "music", "notifications"):
-            self.assertFalse(data[service]["available"])
         self.assertFalse(self.invoke("network", "state")["available"])
         self.assertFalse(self.invoke("usage")["codex"]["available"])
         self.assertFalse(self.cache.exists())
@@ -119,36 +121,6 @@ else:
         self.assertEqual(self.log.read_text(), "set-sink-input-volume 3 100%")
         with self.assertRaises(subprocess.CalledProcessError):
             self.invoke("devices", "up:99")
-
-    def test_audio_and_notifications(self):
-        self.tool(
-            "wpctl",
-            """if sys.argv[1] == "get-volume":
-    print("Volume: 0.21 [MUTED]")
-else:
-    with open("commands", "a") as log:
-        print(*sys.argv[1:], file=log)
-""",
-        )
-        self.tool(
-            "dunstctl",
-            """if sys.argv[1] == "is-paused":
-    print("true")
-else:
-    with open("commands", "a") as log:
-        print(*sys.argv[1:], file=log)
-""",
-        )
-        data = self.invoke("control", "state")
-        self.assertEqual(data["volume"]["value"], 21)
-        self.assertTrue(data["volume"]["muted"])
-        self.assertTrue(data["notifications"]["paused"])
-        self.invoke("control", "volume", "set", "150")
-        self.invoke("control", "notifications", "history")
-        self.assertEqual(
-            self.log.read_text().splitlines(),
-            ["set-volume --limit 1.0 @DEFAULT_AUDIO_SINK@ 100%", "history-pop"],
-        )
 
     def test_network_only_prefers_connected_eligible_links(self):
         state = {

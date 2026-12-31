@@ -166,28 +166,6 @@ def refresh(name, rate):
 
 
 def apply(key):
-    local = Path.home() / ".local/bin"
-    if key in ("agent:dashboard", "agent:approvals"):
-        return (
-            run(local / "atria", "agent", key.partition(":")[2], timeout=5) is not None
-        )
-    if key in (
-        "notifications",
-        "power",
-        "gaming",
-        "development",
-        "focus",
-        "presentation",
-    ):
-        if key == "power":
-            args = [local / "x-cast", "power"]
-        else:
-            args = [
-                local / "atria",
-                *([] if key == "notifications" else ["profile"]),
-                key,
-            ]
-        return run(*args, timeout=5) is not None
     op, _, target = key.partition(":")
     choices = {
         "sink": audio,
