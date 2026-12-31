@@ -21,6 +21,17 @@ trap 'cleanup' EXIT
 bash install.sh --local "$1"
 cd "$HOME"
 bin=$HOME/.local/bin
+export PATH="$bin:$PATH"
+for tool in dunstctl playerctl wpctl; do
+    cat > "$bin/$tool" <<'SH'
+#!/bin/sh
+echo "${0##*/} $*" >> "$HOME/local-actions"
+SH
+    chmod +x "$bin/$tool"
+done
+"$bin/vein" --desktop "dnd toggle"
+grep -qx 'dunstctl set-paused toggle' "$HOME/local-actions"
+rm "$HOME/local-actions"
 "$bin/vein" --licenses > licenses
 [[ $(grep -c 'SIL OPEN FONT LICENSE' licenses) -eq 2 ]]
 printf '%s\n' '# i3 config file (v4)' 'font pango:monospace 10' > config
@@ -49,9 +60,27 @@ done
 # Clicking the agent count opens the review surface, never an approval itself.
 cat > "$bin/atria" <<'SH'
 #!/bin/sh
-echo "$@" > "$HOME/action"
+echo "$*" > "$HOME/action"
+exit "${API_STATUS:-0}"
 SH
 chmod +x "$bin/atria"
+api="$XDG_RUNTIME_DIR/atria/api.json"
+echo '{"version":1,"actions":["agent","notifications","osd","dnd","playback","profile"]}' > "$api"
+for request in 'osd volume set 100' 'osd microphone mute' 'playback play-pause' 'playback next' 'playback previous' 'profile gaming'; do
+    "$bin/vein" --desktop "$request"
+    [[ $(cat "$HOME/action") == "api v1 run $request" ]]
+done
+# A rejection may never be replayed directly. Only an explicit offline
+# response permits local media controls, and DND stays under policy.
+if API_STATUS=64 "$bin/vein" --desktop 'playback next'; then exit 1; fi
+if API_STATUS=69 "$bin/vein" --desktop 'dnd toggle'; then exit 1; fi
+[[ ! -e "$HOME/local-actions" ]]
+API_STATUS=69 "$bin/vein" --desktop 'playback pause'
+[[ $(cat "$HOME/local-actions") == 'playerctl pause' ]]
+mv "$bin/atria" "$bin/atria.offline"
+if "$bin/vein" --desktop 'dnd toggle'; then exit 1; fi
+[[ $(cat "$HOME/local-actions") == 'playerctl pause' ]]
+mv "$bin/atria.offline" "$bin/atria"
 check_click() {
     rm -f "$HOME/action"
     xdotool mousemove "$1" 1010 click "$2"
@@ -59,7 +88,7 @@ check_click() {
         [[ -s "$HOME/action" ]] && break
         sleep .1
     done
-    [[ $(cat "$HOME/action") == "$3" ]]
+    [[ $(cat "$HOME/action") == "api v1 run $3" ]]
 }
 echo 3 > "$XDG_RUNTIME_DIR/atria/attention"
 sleep .4
@@ -81,6 +110,10 @@ check_click 1230 1 "agent dashboard"
 check_click 1230 3 "agent approvals"
 check_click 1268 1 notifications
 check_click 1097 1 notifications
+check_click 1097 2 "dnd toggle"
+check_click 1069 1 "osd volume mute"
+check_click 1069 4 "osd volume up"
+check_click 1069 5 "osd volume down"
 rm "$profile"
 # Verify Menu can launch the same executable, including from an arbitrary cwd.
 xdotool mousemove 100 1010 click 1

@@ -66,6 +66,10 @@ priv fn run_action(scripts: Scripts, args: str) needs { Gtk, std.sys.Process } {
     let parts = args.split(" ")
     let cmd = command(scripts,parts[0])
     for i in 1..parts.len() { cmd.args.push(parts[i].clone()) }
+    launch(move cmd)
+}
+
+priv fn launch(move cmd: std.sys.Command) needs { Gtk, std.sys.Process } {
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
         stdin: .Null, stdout: .Null, stderr: .Null, detached: true, own_group: false, reset_sigpipe: true
     }) ?? return
@@ -87,16 +91,17 @@ priv fn action(mut ui: Controls, now: u64) -> str needs { Gtk } {
     }
     if ui.changed > 0 && now >= ui.changed {
         ui.changed = 0
-        return "control volume set $level"
+        return "osd volume set $level"
     }
-    if clicked(ui.mute) { return "control volume mute" }
-    if clicked(ui.previous) { return "control music previous" }
-    if clicked(ui.play) { return "control music play-pause" }
-    if clicked(ui.next) { return "control music next" }
-    if clicked(ui.alerts) { return "control notifications pause" }
-    if clicked(ui.history) { return "control notifications history" }
+    if clicked(ui.microphone) { return "osd microphone mute" }
+    if clicked(ui.mute) { return "osd volume mute" }
+    if clicked(ui.previous) { return "playback previous" }
+    if clicked(ui.play) { return "playback play-pause" }
+    if clicked(ui.next) { return "playback next" }
+    if clicked(ui.alerts) { return "dnd toggle" }
+    if clicked(ui.history) { return "history" }
     for item in ui.shortcuts {
-        if clicked(item.widget) { return "devices ${item.key}" }
+        if clicked(item.widget) { return item.key.clone() }
     }
     for item in ui.actions {
         if clicked(item.widget) { return "devices ${item.key}" }
@@ -132,13 +137,15 @@ priv fn tick(mut app: Panel) -> bool needs { Gtk, std.sys.Clock, std.sys.Process
     }
     let args = action(mut app.controls, now)
     if !args.is_empty() {
-        run_action(app.scripts, args)
-        if args.starts_with("network") { app.next_network = now + 1_000_000_000 }
-        else if args.starts_with("devices") {
-            if args == "devices power" || args == "devices notifications" || args.starts_with("devices agent:") { return false }
-            app.next_devices = now + 500_000_000
+        if args.starts_with("network ") || args.starts_with("devices ") {
+            run_action(app.scripts,args)
+            if args.starts_with("network ") { app.next_network = now + 1_000_000_000 }
+            else { app.next_devices = now + 500_000_000 }
+        } else {
+            dispatch(args)
+            if args == "power" || args == "notifications" || args.starts_with("agent ") { return false }
+            app.next_desktop = now + 200_000_000
         }
-        else { app.next_desktop = now + 200_000_000 }
     }
     true
 }

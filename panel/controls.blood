@@ -43,6 +43,7 @@ priv struct Controls {
     previous: u64
     play: u64
     next: u64
+    microphone: u64
     mute: u64
     slider: u64
     percent: u64
@@ -92,6 +93,7 @@ priv fn build(window: u64, agents: bool) -> Controls needs { Gtk } {
     let audio = row(body)
     let _ = label(audio, "AUDIO OUTPUT", c"heading")
     let mute = button(audio, c"Mute")
+    let microphone = button(audio, c"Toggle mic")
     let volume = row(body)
     let slider = Gtk.scale(0, 0.0, 100.0, 1.0)
     Gtk.draw_number(slider, 0)
@@ -108,8 +110,8 @@ priv fn build(window: u64, agents: bool) -> Controls needs { Gtk } {
     if agents {
         let studio = row(body)
         let _ = label(studio, "AGENTS", c"heading")
-        shortcuts.push(Shortcut { widget: button(studio, c"Dashboard"), key: "agent:dashboard" })
-        shortcuts.push(Shortcut { widget: button(studio, c"Decisions"), key: "agent:approvals" })
+        shortcuts.push(Shortcut { widget: button(studio, c"Dashboard"), key: "agent dashboard" })
+        shortcuts.push(Shortcut { widget: button(studio, c"Decisions"), key: "agent approvals" })
     }
     let profiles = Gtk.expander(c"Desktop profiles")
     Gtk.add(body, profiles)
@@ -117,10 +119,12 @@ priv fn build(window: u64, agents: bool) -> Controls needs { Gtk } {
     Gtk.add(profiles, menu)
     let first = row(menu)
     let second = row(menu)
-    shortcuts.push(Shortcut { widget: button(first, c"Development"), key: "development" })
-    shortcuts.push(Shortcut { widget: button(first, c"Gaming"), key: "gaming" })
-    shortcuts.push(Shortcut { widget: button(second, c"Focus"), key: "focus" })
-    shortcuts.push(Shortcut { widget: button(second, c"Presentation"), key: "presentation" })
+    shortcuts.push(Shortcut { widget: button(first, c"Development"), key: "profile development" })
+    shortcuts.push(Shortcut { widget: button(first, c"Gaming"), key: "profile gaming" })
+    shortcuts.push(Shortcut { widget: button(second, c"Focus"), key: "profile focus" })
+    shortcuts.push(Shortcut { widget: button(second, c"Presentation"), key: "profile presentation" })
+    for item in shortcuts { enable(item.widget,false) }
+    for widget in [previous,play,next,mute,microphone,slider,alerts,history] { enable(widget,false) }
     let advanced = Gtk.expander(c"Audio devices, apps, Bluetooth & displays")
     Gtk.add(body, advanced)
     let host = Gtk.box_new(1, 6)
@@ -132,7 +136,7 @@ priv fn build(window: u64, agents: bool) -> Controls needs { Gtk } {
     let limits = section(body, "USAGE LIMITS")
     Gtk.add(body, Gtk.separator(0))
     Gtk.add(body, Gtk.calendar())
-    Controls { close, clock, date, title, artist, previous, play, next, mute, slider, percent,
+    Controls { close, clock, date, title, artist, previous, play, next, microphone, mute, slider, percent,
         advanced, devices, shortcuts, alerts, history, network, limits }
 }
 
@@ -158,7 +162,7 @@ priv fn hardware(mut ui: Controls, raw: str) needs { Gtk } {
     Gtk.show(box)
 }
 
-priv fn desktop(mut ui: Controls, data: std.json.Value) needs { Gtk } {
+priv fn desktop(mut ui: Controls, data: std.json.Value) needs { Gtk, std.sys.Fs, std.sys.Env } {
     update(ui.clock, if data.is_object() { text(data, "time") } else { "--:--" })
     update(ui.date, text(data, "date"))
     let media = field(data, "music")
@@ -178,9 +182,24 @@ priv fn desktop(mut ui: Controls, data: std.json.Value) needs { Gtk } {
         update(ui.percent, if ok { "$n%" } else { "N/A" })
     }
     let notes = field(data, "notifications")
-    enable(ui.alerts, flag(notes, "available"))
+    let service = companion()
+    enable(ui.microphone,ok || supports(service,"osd"))
+    for item in ui.shortcuts {
+        let available = if item.key == "power" { launcher() } else { supports(service,item.key.split(" ")[0]) }
+        enable(item.widget,available)
+    }
+    let dnd = std.json.Value.parse(desktop_file("dnd.json")) ?? .Null
+    let controlled = supports(service,"dnd")
+    let manual = if controlled && number(dnd,"version") == 1 { number(dnd,"manual") > 0 } else { flag(notes,"paused") }
+    enable(ui.alerts, controlled || (!service.managed && flag(notes,"available")))
     enable(ui.history, flag(notes, "available"))
-    Gtk.button_text(ui.alerts, if flag(notes, "paused") { c"Resume alerts" } else { c"Pause alerts" })
+    Gtk.tooltip(ui.alerts,if controlled && number(dnd,"minimum") > 0 {
+        c"Your current profile still limits alerts when manual DND is off."
+    } else if !controlled && service.managed { c"Atria is offline or incompatible." }
+    else { c"Toggle Do Not Disturb" })
+    Gtk.button_text(ui.alerts, if controlled {
+        if manual { c"Disable DND" } else { c"Enable DND" }
+    } else if flag(notes,"paused") { c"Resume alerts" } else { c"Pause alerts" })
 }
 
 priv fn connection(item: std.json.Value) -> str {
