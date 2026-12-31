@@ -22,13 +22,36 @@ bash install.sh --local "$1"
 cd "$HOME"
 bin=$HOME/.local/bin
 export PATH="$bin:$PATH"
-for tool in dunstctl playerctl wpctl; do
+PATH="$HOME" "$bin/vein" --desktop-state > "$HOME/empty"
+[[ $(grep -o '"available":false' "$HOME/empty" | wc -l) -eq 3 ]]
+for tool in dunstctl playerctl wpctl pactl notify-send; do
     cat > "$bin/$tool" <<'SH'
 #!/bin/sh
-echo "${0##*/} $*" >> "$HOME/local-actions"
+case "${0##*/} $*" in
+    'wpctl get-volume '*) echo "Volume: 0.21 [MUTED]" ;;
+    'pactl get-sink-volume '*) echo 'Volume: left: 65535 / 97% / 0 dB, right: 1234 / 14% / -15 dB' ;;
+    'pactl get-sink-mute '*) echo 'Mute: no' ;;
+    'playerctl status') echo Playing ;;
+    'playerctl metadata xesam:title') echo 'An example track' ;;
+    'dunstctl is-paused') echo true ;;
+    *) echo "${0##*/} $*" >> "$HOME/local-actions" ;;
+esac
 SH
     chmod +x "$bin/$tool"
 done
+"$bin/vein" --desktop-state > "$HOME/desktop"
+for value in '"value":21' '"muted":true' '"paused":true' '"playing":true' '"title":"An example track"'; do
+    grep -qF "$value" "$HOME/desktop"
+done
+"$bin/vein" --desktop "osd volume set 100"
+grep -qx 'wpctl set-volume --limit 1.0 @DEFAULT_AUDIO_SINK@ 100%' "$HOME/local-actions"
+grep -q 'notify-send .*int:value:0 Volume Muted' "$HOME/local-actions"
+mv "$bin/wpctl" "$bin/wpctl.saved"
+PATH="$bin" "$bin/vein" --desktop "osd volume up"
+grep -qx 'pactl set-sink-volume @DEFAULT_SINK@ +3%' "$HOME/local-actions"
+mv "$bin/wpctl.saved" "$bin/wpctl"
+"$bin/vein" --desktop "history"
+grep -qx 'dunstctl history-pop' "$HOME/local-actions"
 "$bin/vein" --desktop "dnd toggle"
 grep -qx 'dunstctl set-paused toggle' "$HOME/local-actions"
 rm "$HOME/local-actions"

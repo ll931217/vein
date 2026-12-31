@@ -112,7 +112,6 @@ test "service events redraw only when visible icons change" {
 
 priv fn open_panel(args: Vec<str>) -> u8 needs { X, panel.Gtk, std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Env } {
     panel.run(args, agent_plugin(), panel.Scripts {
-        control: X.helper(c"control").to_str() ?? return 1
         devices: X.helper(c"devices").to_str() ?? return 1
         network: X.helper(c"network").to_str() ?? return 1
         usage: X.helper(c"usage").to_str() ?? return 1
@@ -135,7 +134,11 @@ pub fn main() -> u8 {
             return 0
         }
         if args.len() == 2 && args[0] == "--desktop" {
-            return panel.desktop_action(args[1],X.helper(c"control").to_str() ?? return 1)
+            return panel.desktop_action(args[1])
+        }
+        if args == ["--desktop-state"] {
+            std.sys.Stdio.write_out(panel.desktop_state()) ?? return 1
+            return 0
         }
         X.fonts()
         if !args.is_empty() && args[0] == "panel" { return open_panel(args.slice(1,args.len())) }

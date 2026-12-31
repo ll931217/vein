@@ -47,12 +47,16 @@ priv fn acquire(window: u64, name: str) -> Option<Owner> needs { Gtk } {
     .Some(Owner { display, atom, xid })
 }
 
-pub struct Scripts { pub control: str, pub devices: str, pub network: str, pub usage: str }
+pub struct Scripts { pub devices: str, pub network: str, pub usage: str }
 
 priv fn command(scripts: Scripts, source: str) -> std.sys.Command {
+    if source == "control" {
+        let worker = std.sys.command("/proc/self/exe")
+        worker.args = ["--desktop-state"]
+        return worker
+    }
     let cmd = std.sys.command("python3")
     let code = match source {
-        "control" => scripts.control.clone(),
         "network" => scripts.network.clone(),
         "devices" => scripts.devices.clone(),
         "usage" => scripts.usage.clone(),
@@ -154,7 +158,7 @@ priv fn tick(mut app: Panel) -> bool needs { Gtk, std.sys.Clock, std.sys.Process
 // panel aborts only its reads, never an explicit user action.
 priv fn read_state(mut app: Panel, source: str) -> Option<str> needs { Gtk, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     let cmd = command(app.scripts,source)
-    if source != "usage" { cmd.args.push("state") }
+    if source == "devices" || source == "network" { cmd.args.push("state") }
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
         stdin: .Null, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true
     }) ?? return .Some("")

@@ -1,0 +1,129 @@
+namespace panel
+
+// This worker runs outside GTK. Tool failures disable only their own controls.
+@derive(std.Json)
+priv struct Volume {
+    available: bool = false
+    backend: str = ""
+    value: u64 = 0
+    muted: bool = false
+}
+@derive(std.Json)
+priv struct Playback { available: bool, playing: bool, title: str, artist: str }
+@derive(std.Json, Copy)
+priv struct Alerts { available: bool, paused: bool }
+@derive(std.Json)
+priv struct Snapshot { time: str, date: str, volume: Volume, music: Playback, notifications: Alerts }
+
+priv fn read_tool(program: str, move args: Vec<str>) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    cmd.args = move args
+    cmd.timeout_ns = 750_000_000
+    let result = std.sys.Process.run(cmd) ?? return ""
+    result.stdout.trim()
+}
+
+priv fn wireplumber(raw: str) -> Volume {
+    let words = std.text.split_whitespace(raw)
+    if words.len() < 2 || words[0] != "Volume:" { return Volume {} }
+    let level = std.num.parse_f64(words[1]) ?? return Volume {}
+    if !level.is_finite() || level < 0.0 || level > 100.0 { return Volume {} }
+    Volume { available: true, backend: "wpctl", value: (level*100.0).round().to_u64(), muted: raw.contains("[MUTED]") }
+}
+
+priv fn pulse(raw: str, mute: str) -> Volume {
+    if mute != "Mute: yes" && mute != "Mute: no" { return Volume {} }
+    let value = 0u64
+    let found = false
+    for item in std.text.split_whitespace(raw) {
+        if !item.ends_with("%") { continue }
+        let n = std.num.parse_u64(item[0..item.len()-1]) ?? continue
+        if n > 10000 { return Volume {} }
+        found = true
+        value = std.num.max(value,n)
+    }
+    Volume { available: found, backend: "pactl", value, muted: mute == "Mute: yes" }
+}
+
+priv fn volume() -> Volume needs { std.sys.Process } {
+    let data = wireplumber(read_tool("/usr/bin/env",["LC_ALL=C","wpctl","get-volume","@DEFAULT_AUDIO_SINK@"]))
+    if data.available { return data }
+    let levels = read_tool("/usr/bin/env",["LC_ALL=C","pactl","get-sink-volume","@DEFAULT_SINK@"])
+    if levels.is_empty() { return Volume {} }
+    pulse(levels,read_tool("/usr/bin/env",["LC_ALL=C","pactl","get-sink-mute","@DEFAULT_SINK@"]))
+}
+
+priv fn metadata(field_name: str, fallback: str) -> str needs { std.sys.Process } {
+    let value = read_tool("playerctl",["metadata",field_name.clone()])
+    if value.is_empty() { return fallback.clone() }
+    if value.len() > 4096 { return value[0..value.floor_char_boundary(4096)].clone() }
+    value
+}
+
+pub fn desktop_state() -> str needs { std.sys.Process } {
+    let clock = read_tool("date",["+%H:%M%n%A, %d %B"]).lines()
+    let status = read_tool("playerctl",["status"])
+    let paused = read_tool("dunstctl",["is-paused"])
+    let available = !status.is_empty()
+    std.json.encode(Snapshot {
+        time: clock.get_cloned(0) ?? "--:--"
+        date: clock.get_cloned(1) ?? ""
+        volume: volume()
+        music: Playback {
+            available, playing: status == "Playing",
+            title: if available { metadata("xesam:title","Untitled track") } else { "Nothing playing" },
+            artist: if available { metadata("xesam:artist","Media player") } else { "Start music in a compatible app" }
+        }
+        notifications: Alerts { available: paused == "true" || paused == "false", paused: paused == "true" }
+    })
+}
+
+// A relative pactl adjustment preserves unequal left and right channel levels.
+priv fn pulse_step(percent: u64, up: bool) -> str {
+    let before = percent.to_i64()
+    let after = std.num.clamp(before+(if up { 5 } else { -5 }),0,100)
+    let delta = after-before
+    if delta >= 0 { "+$delta%" } else { "$delta%" }
+}
+
+priv fn set_level(before: Volume, parts: Vec<str>) -> u8 needs { std.sys.Process } {
+    if !before.available { return 1 }
+    let op = parts[2]
+    if before.backend == "wpctl" {
+        if op == "mute" { return invoke("wpctl",["set-mute","@DEFAULT_AUDIO_SINK@","toggle"]) }
+        let target = match op { "up" => "5%+", "down" => "5%-", _ => "${parts[3]}%" }
+        return invoke("wpctl",["set-volume","--limit","1.0","@DEFAULT_AUDIO_SINK@",target])
+    }
+    if op == "mute" { return invoke("pactl",["set-sink-mute","@DEFAULT_SINK@","toggle"]) }
+    let target = if op == "set" { "${parts[3]}%" } else { pulse_step(before.value,op == "up") }
+    invoke("pactl",["set-sink-volume","@DEFAULT_SINK@",target])
+}
+
+priv fn adjust_volume(parts: Vec<str>) -> u8 needs { std.sys.Process } {
+    let status = set_level(volume(),parts)
+    let after = if status == 0 { volume() } else { Volume {} }
+    let args: Vec<str> = ["--app-name","volume","--expire-time","1500","--hint","string:x-dunst-stack-tag:volume"]
+    if after.available {
+        let value = if after.muted { 0 } else { std.num.min(100,after.value) }
+        args.push("--hint")
+        args.push("int:value:$value")
+        args.push("Volume")
+        args.push(if after.muted { "Muted" } else { "${after.value}%" })
+    } else {
+        args.push("Audio unavailable")
+        args.push("No default audio output is available")
+    }
+    let _ = invoke("notify-send",move args)
+    status
+}
+
+test "audio parsing tolerates missing services and unequal channels" {
+    let wp = wireplumber("Volume: 0.21 [MUTED]")
+    assert wp.available && wp.value == 21 && wp.muted
+    assert !wireplumber("Volume: nan").available
+    let pa = pulse("Volume: front-left: 0 / 0% / -inf dB, front-right: 65536 / 100% / 0 dB","Mute: no")
+    assert pa.available && pa.value == 100 && !pa.muted
+    assert !pulse("","Mute: yes").available && !pulse("Volume: 20%","").available
+    assert pulse_step(97,true) == "+3%" && pulse_step(3,false) == "-3%"
+    assert pulse_step(0,false) == "+0%" && pulse_step(120,true) == "-20%"
+}

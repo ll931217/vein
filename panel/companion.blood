@@ -83,7 +83,7 @@ priv fn invoke(exe: str, move args: Vec<str>) -> u8 needs { std.sys.Process } {
     match result.status { .Code(0) => 0, .Code(69) => 69, _ => 1 }
 }
 
-pub fn desktop_action(request: str, control: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+pub fn desktop_action(request: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     if !allowed(request) { return 64 }
     if request == "history" { return invoke("dunstctl",["history-pop"]) }
     if request == "power" || request == "toggle" {
@@ -109,11 +109,7 @@ pub fn desktop_action(request: str, control: str) -> u8 needs { std.sys.Env, std
         }
         return invoke("pactl",["set-source-mute","@DEFAULT_SOURCE@","toggle"])
     }
-    if request.starts_with("osd volume ") {
-        let args: Vec<str> = ["-I","-c",control.clone()]
-        for i in 1..parts.len() { args.push(parts[i].clone()) }
-        return invoke("python3",move args)
-    }
+    if request.starts_with("osd volume ") { return adjust_volume(parts) }
     69
 }
 
