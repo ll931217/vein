@@ -49,6 +49,13 @@ For the isolated dual-output and fullscreen tests, install Cage, niri, Hyprland,
 
 Run the installer again to upgrade. Close the panel and restart Vein to load the new build. Repeated launches on the same display leave the running bar in place.
 
+If **Performance** is missing from one panel, check which copy your shortcut launches. The standalone installer updates `~/.local/bin/vein`. Atria Wayland maintains a separate copy at `~/.local/lib/atria-wayland/bin/vein`. Each `vein-panel` link opens the copy beside it.
+
+```sh
+# If both are installed, matching hashes mean the launchers use identical builds.
+sha256sum ~/.local/bin/vein-panel ~/.local/lib/atria-wayland/bin/vein-panel
+```
+
 To inspect the script and install a specific version, download it first.
 
 ```sh
@@ -88,7 +95,7 @@ With the **agents** plugin enabled, **Dashboard** and **Decisions** open Atria p
 
 **Toggle mic** mutes or unmutes the default input. **Recall** on X11 asks Dunst to show the last notification. On Wayland, use **Inbox** to browse Atria’s history. **Inbox** and **Desktop profiles** require Atria. **Power** opens x-cast’s confirmation menu. Unavailable shortcuts are disabled.
 
-**Performance** controls Atria's automatic fullscreen game detection, background activity and Inspector. On Atria Wayland it also shows refresh rates and controls GameMode detection, animations, startup and power effects. **Test** requires Gaming and a supported display. Atria restores the previous refresh rate on timeout, on leaving Gaming or when you choose **Restore**.
+Expand **Performance** directly below **Desktop profiles** to change automatic fullscreen game detection, reduce background activity or open Inspector. On Atria Wayland it also shows refresh rates and controls GameMode detection, animations, startup and power effects. **Test** requires Gaming and a supported display. Atria restores the previous refresh rate on timeout, on leaving Gaming or when you choose **Restore**.
 
 The panel screenshots use sample media, network and usage data and predate the expandable controls.
 
