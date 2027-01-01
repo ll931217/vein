@@ -49,6 +49,7 @@ priv struct Controls {
     percent: u64
     advanced: u64
     devices: Section
+    display_rates: u64 = 0
     shortcuts: Vec<Shortcut>
     actions: Vec<Shortcut> = []
     alerts: u64
@@ -121,6 +122,32 @@ priv fn build(window: u64, agents: bool, native: bool) -> Controls needs { Gtk }
     shortcuts.push(Shortcut { widget: button(first, c"Gaming"), key: "profile gaming" })
     shortcuts.push(Shortcut { widget: button(second, c"Focus"), key: "profile focus" })
     shortcuts.push(Shortcut { widget: button(second, c"Presentation"), key: "profile presentation" })
+    let performance = Gtk.expander(c"Performance")
+    Gtk.add(body,performance)
+    let prefs = Gtk.box_new(1,6)
+    Gtk.add(performance,prefs)
+    let display_rates = label(prefs,"",c"detail")
+    for key in ["automatic","gamemode","motion","background","refresh","login","wallpaper","defer_helpers","power","diagnostics"] {
+        if !native && key!="automatic" && key!="background" && key!="diagnostics" { continue }
+        if key=="automatic" { let _ = label(prefs,"GAMING",c"heading") }
+        if key=="login" { let _ = label(prefs,"STARTUP & SHUTDOWN",c"heading") }
+        let line = row(prefs)
+        let title = match key {
+            "automatic" => "Detect fullscreen games"
+            "gamemode" => "Use Feral GameMode"
+            "motion" => "Disable animations"
+            "background" => "Reduce background activity"
+            "refresh" => "High refresh during Gaming"
+            "login" => "Fast desktop reveal"
+            "wallpaper" => "Instant first wallpaper"
+            "defer_helpers" => "Start extras after reveal"
+            "power" => "Power animation"
+            _ => "Performance inspector"
+        }
+        let _ = label(line,title,c"detail")
+        let widget = button(line,if key=="diagnostics" { c"Open" } else if key=="refresh" { c"Test" } else { c"—" })
+        shortcuts.push(Shortcut { widget,key:"performance $key" })
+    }
     for item in shortcuts { enable(item.widget,false) }
     for widget in [previous,play,next,mute,microphone,slider,alerts] { enable(widget,false) }
     let advanced = Gtk.expander(c"Audio devices, apps, Bluetooth & displays")
@@ -135,7 +162,7 @@ priv fn build(window: u64, agents: bool, native: bool) -> Controls needs { Gtk }
     Gtk.add(body, Gtk.separator(0))
     Gtk.add(body, Gtk.calendar())
     Controls { close, clock, date, title, artist, previous, play, next, microphone, mute, slider, percent,
-        advanced, devices, shortcuts, alerts, network, limits }
+        advanced, devices, shortcuts, alerts, network, limits, display_rates }
 }
 
 priv fn hardware(mut ui: Controls, raw: str) needs { Gtk } {
@@ -181,12 +208,34 @@ priv fn desktop(mut ui: Controls, data: std.json.Value) needs { Gtk, std.sys.Fs,
     }
     let notes = field(data, "notifications")
     let service = companion()
+    let prefs = std.json.Value.parse(desktop_file("performance.json")) ?? .Null
+    let rates = desktop_file("displays")
+    update(ui.display_rates, if !supports(service,"performance") { "Update Atria to enable controls" }
+        else if rates.is_empty() { "Atria · ${desktop_file("profile")}" } else { rates })
     enable(ui.microphone,ok || supports(service,"osd"))
     for item in ui.shortcuts {
         let available = match item.key {
             "power" => launcher(),
             "history" => flag(notes,"available"),
             _ => supports(service,item.key.split(" ")[0])
+        }
+        if item.key.starts_with("performance ") {
+            let key=item.key.split(" ")[1]
+            if key=="refresh" {
+                let active = !desktop_file("refresh-active").is_empty()
+                Gtk.button_text(item.widget,if active { c"Restore" } else { c"Test" })
+                enable(item.widget,available && (active || desktop_file("profile")=="gaming"))
+                continue
+            }
+            if key!="diagnostics" {
+                let value = text(prefs,key)
+                Gtk.button_text(item.widget,if !available { c"—" }
+                    else if key=="motion" {
+                        match value { "windows" => c"Games only", "desktop" => c"Desktop", _ => c"Shell only" }
+                    } else if key=="power" {
+                        match value { "instant" => c"Instant", "short" => c"Short", _ => c"Full" }
+                    } else if flag(prefs,key) { c"On" } else { c"Off" })
+            }
         }
         enable(item.widget,available)
     }

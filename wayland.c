@@ -57,9 +57,19 @@ int vein_wayland_next(Pointer *p) {
 // GtkMenu cannot attach a Wayland popup to the synthetic root window.
 GdkWindow *vein_wayland_anchor(void) { return source; }
 
-static gboolean paint(GtkWidget *widget G_GNUC_UNUSED, cairo_t *cr, gpointer surface) {
+static void painted(GdkFrameClock *clock, gpointer data) {
+    GtkWidget *bar = data;
+    g_signal_handlers_disconnect_by_func(clock, G_CALLBACK(painted), bar);
+    const char *path = g_object_get_data(G_OBJECT(bar), "ready-path");
+    if (path) g_file_set_contents(path, "1", 1, NULL);
+}
+
+static gboolean paint(GtkWidget *widget, cairo_t *cr, gpointer surface) {
     cairo_set_source_surface(cr, surface, 0, 0);
     cairo_paint(cr);
+    if (g_object_steal_data(G_OBJECT(widget), "await-paint"))
+        g_signal_connect_object(gtk_widget_get_frame_clock(widget), "after-paint",
+                                G_CALLBACK(painted), widget, 0);
     return TRUE;
 }
 
@@ -78,6 +88,10 @@ static void removed(GtkWidget *widget, gpointer data G_GNUC_UNUSED) {
 
 uintptr_t vein_wayland_bar(int x, int y, int width, int height) {
     GtkWidget *bar = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    const char *dir = g_getenv("ATRIA_BAR_READY_DIR");
+    if (dir && g_path_is_absolute(dir))
+        g_object_set_data_full(G_OBJECT(bar), "ready-path",
+            g_strdup_printf("%s/%d_%d", dir, x, y), g_free);
     gtk_window_set_title(GTK_WINDOW(bar), "Vein");
     if (vein_layer_bind(GTK_WINDOW(bar), x, y, 0, height) != width) {
         gtk_widget_destroy(bar);
@@ -105,6 +119,11 @@ void vein_wayland_destroy(GtkWidget *widget) {
 }
 
 cairo_surface_t *vein_wayland_buffer(GtkWidget *widget) {
+    if (g_object_get_data(G_OBJECT(widget), "ready-path") &&
+        !g_object_get_data(G_OBJECT(widget), "first-buffer")) {
+        g_object_set_data(G_OBJECT(widget), "first-buffer", GINT_TO_POINTER(1));
+        g_object_set_data(G_OBJECT(widget), "await-paint", GINT_TO_POINTER(1));
+    }
     gtk_widget_queue_draw(widget);
     return cairo_surface_reference(g_object_get_data(G_OBJECT(widget), "buffer"));
 }

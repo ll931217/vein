@@ -71,6 +71,10 @@ priv fn allowed(request: str) -> bool {
         "notifications" | "history" | "power" | "toggle" | "dnd toggle" |
         "agent dashboard" | "agent approvals" | "profile development" |
         "profile gaming" | "profile focus" | "profile presentation" |
+        "performance automatic" | "performance gamemode" | "performance motion" |
+        "performance background" | "performance refresh" | "performance login" |
+        "performance wallpaper" | "performance defer_helpers" | "performance power" |
+        "performance diagnostics" |
         "osd volume up" | "osd volume down" | "osd volume mute" | "osd microphone mute" |
         "playback play-pause" | "playback previous" | "playback next" |
         "playback play" | "playback pause" | "playback stop" => true,
@@ -140,5 +144,6 @@ test "control relay accepts bounded levels and panel navigation only" {
     for n in ["","-1","101","5.0","40 60","cat"] { assert !allowed("osd volume set $n") }
     assert allowed("agent approvals") && !allowed("agent approve")
     assert allowed("dnd toggle") && !allowed("dnd off")
+    assert allowed("performance motion") && !allowed("performance shell")
     assert !allowed("playback next; shutdown")
 }

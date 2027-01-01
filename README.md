@@ -88,6 +88,8 @@ With the **agents** plugin enabled, **Dashboard** and **Decisions** open Atria p
 
 **Toggle mic** mutes or unmutes the default input. **Recall** on X11 asks Dunst to show the last notification. On Wayland, use **Inbox** to browse Atria’s history. **Inbox** and **Desktop profiles** require Atria. **Power** opens x-cast’s confirmation menu. Unavailable shortcuts are disabled.
 
+**Performance** controls Atria's automatic fullscreen game detection, background activity and Inspector. On Atria Wayland it also shows refresh rates and controls GameMode detection, animations, startup and power effects. **Test** requires Gaming and a supported display. Atria restores the previous refresh rate on timeout, on leaving Gaming or when you choose **Restore**.
+
 The panel screenshots use sample media, network and usage data and predate the expandable controls.
 
 ## Customize
@@ -104,7 +106,7 @@ The optional `theme.json` accepts version 1 or a legacy file without a version. 
 
 Vein follows optional files under `$XDG_RUNTIME_DIR/atria`. The maps `workspaces.json` and `apps.json` associate workspace numbers with display names and focused application classes. On i3, hold Super to show empty slots from 1 to 10 on the focused display. The bar keeps i3’s workspace identities and output assignments. Install a Nerd Font for application glyphs.
 
-The `profile` file selects the bar layout. Gaming keeps your configured modules running. A fullscreen game covers the bar on its own monitor while bars on other monitors stay visible. Presentation hides all bars and suspends sampling. Focus keeps the workspace strip, clock and service icons while hiding the tray, power and resource readings. Development or a missing file restores your configured modules.
+The `profile` file selects the bar layout. A fullscreen game covers the bar on its own monitor while bars on other monitors stay visible. When Atria publishes `background=quiet` during Gaming, Vein pauses passive plugins and hides agent counts until normal sampling resumes. Presentation hides all bars and suspends sampling. Focus keeps the workspace strip, clock and service icons while hiding the tray, power and resource readings. Development or a missing file restores your configured modules.
 
 ## Desktop integrations
 

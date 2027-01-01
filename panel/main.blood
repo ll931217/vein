@@ -149,7 +149,8 @@ priv fn tick(mut app: Panel) -> bool needs { Gtk, std.sys.Clock, std.sys.Process
             else { app.next_devices = now + 500_000_000 }
         } else {
             dispatch(args)
-            if args == "power" || args == "notifications" || args.starts_with("agent ") { return false }
+            if args == "power" || args == "notifications" || args.starts_with("agent ") ||
+                args=="performance diagnostics" || args=="performance refresh" { return false }
             app.next_desktop = now + 200_000_000
         }
     }

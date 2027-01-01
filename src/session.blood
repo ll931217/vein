@@ -87,9 +87,9 @@ test "show a bounded badge only for positive unread counts" {
     assert badge("12\n") == "12" && badge("100") == "99+"
 }
 
-priv fn status(mut s: State, mut sampler: Sampler, minimal: bool)
+priv fn status(mut s: State, mut sampler: Sampler, minimal: bool, quiet: bool)
     needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
-    if minimal { s.stats.clear() } else { s.stats = plugins(mut sampler) }
+    if minimal || quiet { s.stats.clear() } else { s.stats = plugins(mut sampler) }
     s.tray = !minimal && enabled("tray")
     s.power = !minimal && enabled("power") && panel.launcher()
     s.workspaces = enabled("workspaces")
@@ -179,6 +179,7 @@ pub fn main() -> u8 {
         let sampler = Sampler {}
         let layout = ""
         let hidden = false
+        let quiet = false
         let next = 0u64
         let started = std.sys.Clock.now()
         let bytes = Vec.zeroed_u8(192)
@@ -241,6 +242,7 @@ pub fn main() -> u8 {
             if sample {
                 next = now + 3_000_000_000
                 let profile = panel.desktop_file("profile").trim()
+                quiet = profile=="gaming" && panel.desktop_file("background")=="quiet"
                 // In Gaming, i3 covers only the dock behind the fullscreen game.
                 hidden = profile == "presentation"
                 if hidden {
@@ -252,7 +254,7 @@ pub fn main() -> u8 {
                     }
                     started = now
                 } else {
-                    status(mut state,mut sampler,profile == "focus")
+                    status(mut state,mut sampler,profile == "focus",quiet)
                 }
             }
             if hidden {
@@ -274,7 +276,7 @@ pub fn main() -> u8 {
             if sync_icons(mut state,Monitor.snapshot(),show_audio,show_alerts) { redraw = true }
             if refresh || (changes & 2) != 0 {
                 let service = panel.companion()
-                let agents = panel.supports(service,"agent")
+                let agents = !quiet && panel.supports(service,"agent")
                 state.agents = agents && agent_plugin()
                 state.attention = if agents { badge(panel.desktop_file("attention")) } else { "" }
                 if state.agents {
